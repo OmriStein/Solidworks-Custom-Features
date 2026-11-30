@@ -244,7 +244,8 @@ namespace MfgChamfer
                 float ah = (float)(0.12 * u * sc);
                 gr.DrawLine(thin, P(aT, t1), P(a2 + 0.06 * u, t1));
                 var q0 = P(a2, 0); var q1 = P(a2, t1);
-                gr.DrawLine(lead, q0.X, q0.Y - ah, q0.X, q0.Y); gr.DrawLine(lead, q1.X, q1.Y + ah, q1.X, q1.Y);
+                gr.DrawLine(thin, q0, q1);   // one line through both arrows, carried up past the surface
+                gr.DrawLine(lead, q0.X, q0.Y - 2 * ah, q0.X, q0.Y); gr.DrawLine(lead, q1.X, q1.Y + ah, q1.X, q1.Y);
                 RotLbl(gr, it, "t1", q1.X - 14, q1.Y + ah + 22, gr);
 
                 // r: leader from inside the groove, arrowhead on the arc
@@ -265,7 +266,7 @@ namespace MfgChamfer
                     // t2: arrow from the left onto the flank's deepest point
                     gr.DrawLine(thin, P(-t2e, yf - 0.04 * u), P(-t2e, yc));
                     var l0 = P(-t2e - 0.28 * u, yf); var l1 = P(-t2e, yf);
-                    gr.DrawLine(lead, l0, l1);
+                    gr.DrawLine(lead, l0, l1); gr.DrawLine(thin, l1, P(0, yf));   // joined to the wall by a line
                     Lbl(gr, it, "t2", l0.X - 20, l0.Y - 8, true);
 
                     
@@ -282,7 +283,7 @@ namespace MfgChamfer
                     if (form == 'F')
                     {
                         // wall flank angle: the wall plane carried down (dash-dot), the flank carried down (thin), the arc between them far below
-                        double yb8 = t1 + 0.40 * u;
+                        double yb8 = t1 + 0.52 * u;   // below the hatched strip
                         float rw = (float)((yb8 + gg) * sc);
                         gr.DrawLine(dash, P(0, yc), P(0, yb8 + 0.06 * u));
                         gr.DrawLine(thin, ep, new PointF(ep.X - (float)Math.Sin(th) * (rw + 0.06f * (float)(u * sc)), ep.Y + (float)Math.Cos(th) * (rw + 0.06f * (float)(u * sc))));
