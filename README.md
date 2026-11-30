@@ -39,8 +39,9 @@ Relief grooves (undercuts) at a shoulder, per DIN 509:2006-12, for shafts and bo
 - Forms E, F, G and H with the flank angles of the standard (E has a square wall, F leans the wall 8 deg, G and H are the large-angle forms). The wall flank runs tangentially into the corner arc, the shaft flank is a straight line (15 deg, 17.5 deg for G) out to the surface, and the corner between the wall and the arc is filled so there is no small step.
 - The size list (radius x depth, with the standard's series and "higher load" variants) is filtered by the diameter d1 as in Table 1; for bores the same values are used by analogy. The recess into the shoulder wall (t2) is measured at the deepest point of the corner arc. The manufacturing allowances z1 / z2 are not modelled.
 - Shaft or bore is detected from the picked edge; a bore groove goes outward into the material.
-- Live native-style preview (the cut part with yellow outline and hatch strokes on the new faces; in a section view only the strokes are drawn). Pressing OK on a choice that cannot be built (an arc such as a pocket corner, the end of a shaft, a groove too big for the bore) keeps the page open and shows a tip.
-- Edit definition keeps the form and size. Ctrl+C on an undercut (tree item or one of its faces) remembers its form and size; Ctrl+V with one shoulder edge selected adds the same undercut there.
+- Live preview: yellow outline and hatch strokes on the new faces (corner radii drawn round), drawn over the part, which is cut only when you press OK. Pressing OK on a choice that cannot be built (an arc such as a pocket corner, the end of a shaft, a groove too big for the bore) keeps the page open and shows a tip.
+- Undercut Values group: a cross-section picture of the chosen form after the standard (r, t1, t2, f, g and the flank angles) and a "Use custom values" check box. Ticked, the values r, t1, t2 and f can be typed in (g, and f for forms G and H, follow); unticked, the table values are used. Custom values are stored in the feature.
+- Edit definition keeps the form, size and custom values. Ctrl+C on an undercut (tree item or one of its faces) remembers its form and size; Ctrl+V with one shoulder edge selected adds the same undercut there.
 
 ## Install
 **From a release:** download `CustomFeatures-vX.Y.Z.zip` from the GitHub Releases page, extract it to a permanent folder
