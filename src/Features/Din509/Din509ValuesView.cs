@@ -184,8 +184,8 @@ namespace MfgChamfer
             double u = Math.Max(cu, 1e-4);
             double gg = form == 'E' ? 0 : g;                       // E has no wall flank
             double aBand = 0.26 * u;                               // width of the hatched strip along the wall, and below the floor
-            double aMin = -0.75 * u, aMax = cu + 1.25 * u;
-            double yTop = -(Math.Max(cg, 0.35 * u) + 0.90 * u), yBot = ct + (form == 'F' ? 1.00 : form == 'E' ? 1.00 : 0.45) * u;   // E and F share a frame; F needs room for its 8° arc
+            double aMin = -0.75 * u, aMax = cu + 1.75 * u;
+            double yTop = -(Math.Max(cg, 0.35 * u) + (form == 'G' || form == 'H' ? 1.25 : 0.90) * u), yBot = ct + (form == 'F' ? 1.00 : form == 'E' ? 1.00 : 0.45) * u;   // E and F share a frame; F needs room for its 8° arc
             const double mx = 8, my = 8;
             double sc = Math.Min((area.Width - 2 * mx) / (aMax - aMin), (area.Height - 2 * my) / (yBot - yTop));
             double ox = area.X + (area.Width - sc * (aMax - aMin)) / 2, oy = area.Y + (area.Height - sc * (yBot - yTop)) / 2;
@@ -229,15 +229,15 @@ namespace MfgChamfer
             using (var lead = new Pen(Color.FromArgb(40, 40, 40), 1f) { CustomEndCap = new AdjustableArrowCap(3, 4) })
             using (var it = new Font(Font, Font.Style | FontStyle.Italic))
             {
-                double a2 = fo + 0.40 * u, aEnd = fo + 1.05 * u;   // column t1; the surface line runs to the 15° arc
+                double a2 = fo + 0.40 * u, aEnd = fo + 1.45 * u;   // column t1; the surface line runs to the 15° arc
                 double aT = sa;
                 foreach (var s in segs) if (double.IsNaN(s[4]) && Math.Abs(s[1] - s[3]) < 1e-12 && Math.Abs(s[1] - (R - t1)) < 1e-9) aT = (s[0] + s[2]) / 2;
 
                 // the shaft surface carried to the right (dash-dot) and the shaft flank carried up (thin), with its angle
                 gr.DrawLine(thin, P(fo, 0), P(aEnd, 0));
-                double Ls = 1.10 * u;
+                double Ls = 1.50 * u;
                 gr.DrawLine(thin, P(fo, 0), P(fo + Ls * Math.Cos(al), -Ls * Math.Sin(al)));
-                var ap = P(fo, 0); float ra = (float)(1.05 * u * sc);
+                var ap = P(fo, 0); float ra = (float)(1.45 * u * sc);
                 gr.DrawArc(dim, ap.X - ra, ap.Y - ra, 2 * ra, 2 * ra, (float)-shaftDeg, (float)shaftDeg);
                 RotLbl(gr, Font, shaftDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", ap.X + ra + 1, ap.Y + 2, gr);
 
@@ -298,7 +298,8 @@ namespace MfgChamfer
                         double vx = fo + tt * Math.Cos(al), vy = -tt * Math.Sin(al);
                         var V = P(vx, vy);
                         var fe = P((-gg - yz2) * Math.Tan(th), yz2);
-                        float rv = (float)Math.Sqrt(Sq(fe.X - V.X) + Sq(fe.Y - V.Y));
+                        float rv = 1.25f * (float)Math.Sqrt(Sq(fe.X - V.X) + Sq(fe.Y - V.Y));   // the arc reaches well past both lines' old ends
+                        gr.DrawLine(thin, ep, new PointF(V.X + rv * (float)Math.Sin(th), V.Y - rv * (float)Math.Cos(th)));
                         gr.DrawLine(thin, P(fo, 0), new PointF(V.X + rv * (float)Math.Cos(al), V.Y - rv * (float)Math.Sin(al)));
                         float inc = (float)(90 - wallDeg - shaftDeg);
                         gr.DrawArc(dim, V.X - rv, V.Y - rv, 2 * rv, 2 * rv, -(90f - (float)wallDeg), inc);
