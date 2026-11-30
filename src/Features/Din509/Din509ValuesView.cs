@@ -129,22 +129,23 @@ namespace MfgChamfer
 
         static double Sq(double x) { return x * x; }
 
-        static double[] common;
-        static void Common(out double u, out double g, out double t1)
+        static readonly double[][] common = new double[2][];
+        static void Common(char form, out double u, out double g, out double t1)
         {
-            if (common == null)
+            int k = form == 'G' || form == 'H' ? 1 : 0;
+            if (common[k] == null)
             {
                 double mu = 0, mg = 0, mt = 0;
-                foreach (char c in "EFGH")
+                foreach (char c in k == 1 ? "GH" : "EF")
                 {
                     var pr = Din509Params.From(Din509Table.For(c, 40)[0]);
                     double fo; Din509Table.Profile(c, 0.01, pr.R, pr.T1, pr.T2, pr.F, false, out fo);
                     mu = Math.Max(mu, fo); mt = Math.Max(mt, pr.T1);
                     mg = Math.Max(mg, -Din509Table.WallDepth(c, pr.R, pr.T1, pr.T2));
                 }
-                common = new[] { mu, mg, mt };
+                common[k] = new[] { mu, mg, mt };
             }
-            u = common[0]; g = common[1]; t1 = common[2];
+            u = common[k][0]; g = common[k][1]; t1 = common[k][2];
         }
 
         // The cut profile in (a, y): a along the shaft from the shoulder wall, y = depth below the surface (down)
@@ -179,12 +180,12 @@ namespace MfgChamfer
             try { fill = Din509Table.Fill(form, R, r, t1, t2, false); } catch (Exception) { }
 
             double cu, cg, ct;
-            Common(out cu, out cg, out ct);   // one scale for all forms: the largest extent of E..H at d=40
+            Common(form, out cu, out cg, out ct);   // one scale for E and F, another (larger) one for G and H: the largest extent of the pair at d=40
             double u = Math.Max(cu, 1e-4);
             double gg = form == 'E' ? 0 : g;                       // E has no wall flank
             double aBand = 0.26 * u;                               // width of the hatched strip along the wall, and below the floor
             double aMin = -0.75 * u, aMax = cu + 1.25 * u;
-            double yTop = -(Math.Max(cg, 0.35 * u) + 0.90 * u), yBot = ct + 0.70 * u;
+            double yTop = -(Math.Max(cg, 0.35 * u) + 0.90 * u), yBot = ct + (form == 'F' ? 1.00 : form == 'E' ? 1.00 : 0.45) * u;   // E and F share a frame; F needs room for its 8° arc
             const double mx = 8, my = 8;
             double sc = Math.Min((area.Width - 2 * mx) / (aMax - aMin), (area.Height - 2 * my) / (yBot - yTop));
             double ox = area.X + (area.Width - sc * (aMax - aMin)) / 2, oy = area.Y + (area.Height - sc * (yBot - yTop)) / 2;
@@ -283,7 +284,7 @@ namespace MfgChamfer
                     if (form == 'F')
                     {
                         // wall flank angle: the wall plane carried down (dash-dot), the flank carried down (thin), the arc between them far below
-                        double yb8 = t1 + 0.52 * u;   // below the hatched strip
+                        double yb8 = t1 + 0.80 * u;   // below the hatched strip
                         float rw = (float)((yb8 + gg) * sc);
                         gr.DrawLine(dash, P(0, yc), P(0, yb8 + 0.06 * u));
                         gr.DrawLine(thin, ep, new PointF(ep.X - (float)Math.Sin(th) * (rw + 0.06f * (float)(u * sc)), ep.Y + (float)Math.Cos(th) * (rw + 0.06f * (float)(u * sc))));
@@ -302,7 +303,7 @@ namespace MfgChamfer
                         float inc = (float)(90 - wallDeg - shaftDeg);
                         gr.DrawArc(dim, V.X - rv, V.Y - rv, 2 * rv, 2 * rv, -(90f - (float)wallDeg), inc);
                         double mid = -(90 - wallDeg - inc / 2) * Math.PI / 180 + 0.0;
-                        double ma = (-(90 - wallDeg) + inc / 2) * Math.PI / 180;
+                        double ma = (-(90 - wallDeg) + inc * 0.82) * Math.PI / 180;   // towards the shaft flank, clear of the f dimension
                         Lbl(gr, Font, inc.ToString("0.#", CultureInfo.InvariantCulture) + "°", V.X + (rv + 4) * (float)Math.Cos(ma) - 8, V.Y + (rv + 4) * (float)Math.Sin(ma) - 8, false);
                     }
                 }
