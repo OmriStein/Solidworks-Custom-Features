@@ -237,8 +237,8 @@ namespace MfgChamfer
             UpdatePreview();
         }
 
-        // Live preview (native style, like the CNC chamfer): the part with the undercut cut in, the real part hidden, and yellow strokes
-        // on the new faces (their outline and strokes across). A choice that cannot be built is reported instead of previewed.
+        // Live preview: yellow strokes on the new faces (their outline and strokes across), drawn over the real part, which stays uncut until OK.
+        // A choice that cannot be built is reported instead of previewed.
         void UpdatePreview()
         {
             if (busy) return;
@@ -258,16 +258,6 @@ namespace MfgChamfer
                     pristine = (IBody2)orig.Copy();
                     var origFaces = ((object[])pristine.GetFaces()).Cast<IFace2>().ToList();
                     var result = Din509Engine.Cut(modeler, (IBody2)orig.Copy(), edge, np);
-                    var mp = model.MaterialPropertyValues as double[];
-                    int color = mp != null && mp.Length >= 3 ? (int)(mp[0] * 255) | ((int)(mp[1] * 255) << 8) | ((int)(mp[2] * 255) << 16) : 0xB4B4B4;
-                    bool sectioned = Core.Sectioned(model);   // a temporary body ignores the section, so the cut-away part would show: draw the strokes only
-                    if (!sectioned)
-                    {
-                        result.Display3(model, color, (int)swTempBodySelectOptions_e.swTempBodySelectable);
-                        preview.Add(result);
-                        orig.DisableDisplay = true;
-                        hidden = orig;
-                    }
                     var strokes = Din509Engine.Strokes(modeler, edge, result, origFaces);
                     foreach (var w in strokes)
                     {
