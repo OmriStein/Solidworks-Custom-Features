@@ -16,7 +16,7 @@ namespace MfgChamfer
     [ComVisible(true)]
     public class Din509Page : FeaturePage
     {
-        const int IdSel = 10, IdForm = 20, IdSize = 21, IdCustom = 30, IdView = 31;
+        const int IdSel = 10, IdForm = 20, IdSize = 21, IdCustom = 30, IdView = 31, IdBox = 40, IdLbl = 50;
         static readonly string[] FormNames = { "E   no wall cut", "F   wall flank 8\u00B0", "G   small included angle (55\u00B0)", "H   large included angle (60\u00B0)" };
         const string Hint = "Select the circular edge where the shaft or bore meets the shoulder (the inner corner), then the undercut form and size.\n" +
                             "Sizes listed fit the diameter (DIN 509, Table 1; for bores the standard applies the same values by analogy).";
@@ -32,7 +32,9 @@ namespace MfgChamfer
         double shaftR;                                // shaft (or bore) radius of the picked edge, m (0 = no edge)
         IPropertyManagerPageCheckbox chkCustom;
         Din509ValuesView view;                        // cross section and values (a window control)
-        IPropertyManagerPageWindowFromHandle wfh;
+        IPropertyManagerPageBitmapButton pic;               // the cross section, redrawn as a bitmap file
+        readonly IPropertyManagerPageTextbox[] box = new IPropertyManagerPageTextbox[5];   // r, t1, t2, f, g
+        int picN; string lastBmp;
         IEdge edge;
         bool ok, loading, shown, busy;
         string problem, edgeError;                    // why the current choice cannot be built (OK keeps the page open)
@@ -78,13 +80,15 @@ namespace MfgChamfer
                 "Use custom values", left, cOpts, "Off: the values follow the table. On: the values can be changed.");
             chkCustom.Checked = p.Custom;
             view = new Din509ValuesView();
-            view.ValueEdited += OnViewEdited;
-            var wc = g3.AddControl2(IdView, (short)swPropertyManagerPageControlType_e.swControlType_WindowFromHandle,
-                "", left, cOpts, "Cross section of the undercut and its values (DIN 509 names)");
-            Core.Log("DIN509 view control: " + (wc == null ? "null" : wc.GetType().Name));
-            wfh = (IPropertyManagerPageWindowFromHandle)wc;
-            try { wfh.Height = view.RowsHeight; Core.Log("DIN509 height set"); } catch (Exception ex) { Core.Log("DIN509 height set failed: " + ex.Message); }
-            keep.Add(wfh); keep.Add(view);
+            // shortcut: no cross-section picture yet, SOLIDWORKS shows none of the bitmap controls tried (see UpdatePic); values only
+            keep.Add(view);
+            string[] lbl = { "r   radius", "t1   depth", "t2   wall cut depth", "f   width", "g   wall flank height" };
+            for (int i = 0; i < lbl.Length; i++)
+            {
+                keep.Add(g3.AddControl2(IdLbl + i, (short)swPropertyManagerPageControlType_e.swControlType_Label, lbl[i], left, cOpts, ""));
+                box[i] = (IPropertyManagerPageTextbox)g3.AddControl2(IdBox + i, (short)swPropertyManagerPageControlType_e.swControlType_Textbox, "", indent, cOpts, "mm");
+                keep.Add(box[i]);
+            }
 
             Addin.PageOpen = true;
             page.Show2(0);
@@ -147,7 +151,7 @@ namespace MfgChamfer
         }
 
         // Cross section and values: the table or custom values (editable only when custom) and the derived geometry (always read only)
-        void ShowValues()
+        void ShowValues(int skip = -1)
         {
             if (view == null) return;
             char f = p.FormChar;
@@ -159,6 +163,34 @@ namespace MfgChamfer
             }
             catch (Exception) { }   // invalid custom values: the view and the preview say why
             view.SetState(f, p.R, p.T1, p.T2, p.F, fOut, g, Din509Table.ShaftAngle(f), Din509Table.WallAngle(f), p.Custom);
+            try { UpdatePic(); } catch (Exception ex) { Core.Log("DIN509 picture: " + ex.Message); }
+            if (box[0] == null) return;
+            double[] v = { p.R, p.T1, p.T2, (f == 'G' || f == 'H') ? fOut : p.F, g };
+            bool[] en = { p.Custom, p.Custom, p.Custom && f != 'E', p.Custom && (f == 'E' || f == 'F'), false };
+            bool was = loading; loading = true;   // setting a text is not an edit
+            try
+            {
+                for (int i = 0; i < box.Length; i++)
+                {
+                    if (i != skip) box[i].Text = (v[i] * 1000).ToString("0.###", CultureInfo.InvariantCulture);
+                    ((IPropertyManagerPageControl)box[i]).Enabled = en[i];
+                }
+            }
+            finally { loading = was; }
+        }
+
+        // The cross section as a new bitmap file (SOLIDWORKS caches a bitmap by its name)
+        void UpdatePic()
+        {
+            if (pic == null) return;
+            string path = Path.Combine(Path.GetTempPath(), "din509_sec_" + (++picN) + ".bmp"), mask = Path.Combine(Path.GetTempPath(), "din509_sec_mask.bmp");
+            view.SaveBmp(path, mask);
+            string png = Path.ChangeExtension(path, ".png");
+            try { Core.Log("DIN509 pic set (png list): " + pic.SetBitmapsByName3(new[] { png }, new[] { png })); }
+            catch (Exception ex) { Core.Log("DIN509 pic png list failed: " + ex.Message); Core.Log("DIN509 pic set (bmp): " + pic.SetBitmapsByName2(path, mask)); }
+            try { ((IPropertyManagerPageControl)pic).Width = 330; Core.Log("DIN509 pic width now " + ((IPropertyManagerPageControl)pic).Width); } catch (Exception ex) { Core.Log("DIN509 pic width: " + ex.Message); }
+            if (lastBmp != null) try { File.Delete(lastBmp); } catch { }
+            lastBmp = path;
         }
 
         public override void OnSelectionboxListChanged(int Id, int Count) { if (!loading) { Refill(); UpdatePreview(); } }
@@ -181,23 +213,18 @@ namespace MfgChamfer
             UpdatePreview();
         }
 
-        // A value typed into the view (mm); only a custom undercut can be edited
-        void OnViewEdited(string name, double mm)
+        // A value typed into a box (mm); only a custom undercut can be edited
+        public override void OnTextboxChanged(int Id, string Text)
         {
-            if (loading || !p.Custom) return;
+            int i = Id - IdBox;
+            if (loading || !p.Custom || i < 0 || i > 3) return;
+            double mm;
+            if (!double.TryParse((Text ?? "").Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out mm)) return;
             double v = mm / 1000;
-            if (v <= 0 && name != "t2") { ShowValues(); return; }
-            if (name == "r") p.R = v; else if (name == "t1") p.T1 = v; else if (name == "t2") p.T2 = v; else if (name == "f") p.F = v;
-            else return;
-            ShowValues();
+            if (v <= 0 && i != 2) return;
+            if (i == 0) p.R = v; else if (i == 1) p.T1 = v; else if (i == 2) p.T2 = v; else p.F = v;
+            ShowValues(i);
             UpdatePreview();
-        }
-
-        public override int OnWindowFromHandleControlCreated(int Id, bool Status)
-        {
-            Core.Log("DIN509 view created cb id=" + Id + " status=" + Status);
-            if (Id == IdView) { bool ok = wfh.SetWindowHandlex64(view.Handle.ToInt64());  Core.Log("DIN509 view handle set: " + ok); }
-            return 0;
         }
 
         // Live preview (native style, like the CNC chamfer): the part with the undercut cut in, the real part hidden, and yellow strokes

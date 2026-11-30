@@ -1,8 +1,9 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 namespace MfgChamfer
@@ -92,6 +93,29 @@ namespace MfgChamfer
                 if (Math.Abs(v - shown[i]) > 1e-9 && ValueEdited != null) ValueEdited((string)b.Tag, v);
             }
             else SetState(form, r, t1, t2, f, fOut, g, shaftDeg, wallDeg, custom);   // not a number: back to the current value
+        }
+
+        // The drawing alone, as a 24 bit bitmap plus an all black (fully opaque) mask, for a PropertyManager bitmap control
+        public void SaveBmp(string path, string mask)
+        {
+            const int W = 330, H = 200;
+            using (var b = new Bitmap(W, H, System.Drawing.Imaging.PixelFormat.Format24bppRgb))
+            {
+                using (var gr = Graphics.FromImage(b))
+                {
+                    gr.Clear(Color.White);
+                    gr.SmoothingMode = SmoothingMode.AntiAlias;
+                    try { Draw(gr, new RectangleF(0, 0, W, H)); }
+                    catch (Exception) { gr.DrawString("cannot draw", Font, Brushes.Firebrick, 4, 4); }
+                }
+                b.Save(path, System.Drawing.Imaging.ImageFormat.Bmp);
+                b.Save(Path.ChangeExtension(path, ".png"), System.Drawing.Imaging.ImageFormat.Png);
+            }
+            using (var m = new Bitmap(W, H, System.Drawing.Imaging.PixelFormat.Format24bppRgb))
+            {
+                using (var gr = Graphics.FromImage(m)) gr.Clear(Color.White);
+                m.Save(mask, System.Drawing.Imaging.ImageFormat.Bmp);
+            }
         }
 
         protected override void OnPaint(PaintEventArgs e)
