@@ -236,9 +236,12 @@ namespace MfgChamfer
                 Lbl(gr, it, "g", g0.X - 12, (g0.Y + g1.Y) / 2 - 7, true);
 
                 // flank angles
-                var fl = segs[segs.Count - 2];   // the straight flank up to the shaft surface (the last segment closes the tool)
-                var fm = P((fl[0] + fl[2]) / 2, R - (fl[1] + fl[3]) / 2);
-                Lbl(gr, Font, shaftDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", fm.X - 6, fm.Y - 17, false);
+                // shaft flank angle, as in the standard: the dashed shaft surface carried past the flank's end, an arc between it and the flank, the value above
+                var ap = P(fo, 0);
+                float ra = (float)(0.30 * u * sc);
+                gr.DrawLine(dash, ap.X, ap.Y, P(fo + 0.18 * u, 0).X, ap.Y);
+                gr.DrawArc(thin, ap.X - ra, ap.Y - ra, 2 * ra, 2 * ra, (float)(180 - shaftDeg), (float)shaftDeg);
+                Lbl(gr, Font, shaftDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", ap.X - 0.85f * ra - 10, ap.Y - 17, false);
                 if (form != 'E')
                 {
                     var wl = segs[0];            // the wall flank
