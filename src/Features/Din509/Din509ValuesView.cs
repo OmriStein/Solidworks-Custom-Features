@@ -96,7 +96,7 @@ namespace MfgChamfer
         }
 
         // The drawing alone, as a 24 bit bitmap plus an all black (fully opaque) mask, for a PropertyManager bitmap control
-        public void SaveBmp(string path, string mask, int W = 330, int H = 200)
+        public void SaveBmp(string path, string mask, int W = 330, int H = 270)
         {
             using (var b = new Bitmap(W, H, System.Drawing.Imaging.PixelFormat.Format24bppRgb))
             {
@@ -181,36 +181,46 @@ namespace MfgChamfer
             double cu, cg, ct;
             Common(out cu, out cg, out ct);   // one scale for all forms: the largest extent of E..H at d=40
             double u = Math.Max(cu, 1e-4);
-            double aMat = -0.55 * u, aMin = -1.0 * u, aMax = 1.50 * u;   // the collar ends at aMat; the frame leaves room for the dimensions outside, as in the standard
-            double yTop = -Math.Max(cg, 0.35 * u) * 1.2 - 0.12 * u, yBot = ct + 0.40 * u;
+            double gg = form == 'E' ? 0 : g;                       // E has no wall flank
+            double aBand = 0.26 * u;                               // width of the hatched strip along the wall, and below the floor
+            double aMin = -0.75 * u, aMax = cu + 1.25 * u;
+            double yTop = -(Math.Max(cg, 0.35 * u) + 0.90 * u), yBot = ct + 0.70 * u;
             const double mx = 8, my = 8;
             double sc = Math.Min((area.Width - 2 * mx) / (aMax - aMin), (area.Height - 2 * my) / (yBot - yTop));
             double ox = area.X + (area.Width - sc * (aMax - aMin)) / 2, oy = area.Y + (area.Height - sc * (yBot - yTop)) / 2;
             Func<double, double, PointF> P = (a, y) => new PointF((float)(ox + (a - aMin) * sc), (float)(oy + (y - yTop) * sc));
 
-            var mat = new GraphicsPath();   // the material: collar left of the wall, shaft below the surface
-            mat.AddPolygon(new[] { P(aMat, yTop), P(0, yTop), P(0, 0), P(aMax, 0), P(aMax, yBot), P(aMat, yBot) });
+            double al = shaftDeg * Math.PI / 180, th = wallDeg * Math.PI / 180;
+            double aH = fo + 0.22 * u, yb = t1 + aBand;           // right end and bottom of the hatched strip
             var tool = new GraphicsPath();
             tool.AddPolygon(pts.Select(q => P(q[0], q[1])).ToArray());
-
             var fillPath = new GraphicsPath();
             if (fill != null) fillPath.AddPolygon(sample(fill).Select(q => P(q[0], q[1])).ToArray());
-            using (var rg = new Region(mat))
+            var strip = new GraphicsPath();   // the material that is hatched: a strip along the wall and under the floor, not the whole block
+            strip.AddPolygon(new[] { P(-aBand, yTop), P(0, yTop), P(0, 0), P(aH, 0), P(aH, yb), P(-aBand, yb) });
+            using (var rg = new Region(strip))
             {
                 rg.Exclude(tool);
                 if (fill != null) rg.Union(fillPath);
                 using (var hb = new HatchBrush(HatchStyle.WideUpwardDiagonal, Color.FromArgb(120, 150, 190), Color.FromArgb(222, 232, 246))) gr.FillRegion(hb, rg);
             }
             using (var pen = new Pen(Color.FromArgb(30, 50, 80), 1.6f))
+            using (var edge = new Pen(Color.FromArgb(60, 60, 60), 1f))
             {
+                gr.DrawLines(edge, new[] { P(-aBand, yTop), P(-aBand, yb), P(aH, yb), P(aH, 0) });   // thin limit of the hatching
+                var part = new GraphicsPath();   // thick: the wall above the groove and the shaft surface beyond it
+                part.AddLines(new[] { P(0, yTop), P(0, 0), P(aH, 0) });
                 gr.SetClip(tool, CombineMode.Exclude);
                 if (fill != null) gr.SetClip(fillPath, CombineMode.Exclude);
-                gr.DrawPath(pen, mat); gr.ResetClip();                                           // the part's outline outside the groove
-                gr.SetClip(mat);
+                gr.DrawPath(pen, part); gr.ResetClip();
+                var big = new GraphicsPath();
+                big.AddPolygon(new[] { P(aMin, yTop), P(0, yTop), P(0, 0), P(aMax, 0), P(aMax, yBot), P(aMin, yBot) });
+                gr.SetClip(big);
                 if (fill != null) gr.SetClip(fillPath, CombineMode.Union);
-                gr.DrawPath(pen, tool); gr.ResetClip();                                          // the groove's outline where it cuts the material (and the corner fill)
+                gr.DrawPath(pen, tool); gr.ResetClip();                                          // the groove's outline where it cuts the material
+                part.Dispose(); big.Dispose();
             }
-            mat.Dispose(); tool.Dispose(); fillPath.Dispose();
+            tool.Dispose(); fillPath.Dispose(); strip.Dispose();
 
             using (var dash = new Pen(Color.Gray, 1f) { DashStyle = DashStyle.Dash })
             using (var thin = new Pen(Color.FromArgb(60, 60, 60), 1f))
@@ -218,68 +228,106 @@ namespace MfgChamfer
             using (var lead = new Pen(Color.FromArgb(40, 40, 40), 1f) { CustomEndCap = new AdjustableArrowCap(3, 4) })
             using (var it = new Font(Font, Font.Style | FontStyle.Italic))
             {
-                gr.DrawLine(dash, P(0, 0), P(fo, 0));   // the shaft surface across the groove
-
-                // f: width at the surface
-                double yf = yTop + 0.10 * (yBot - yTop);   // above everything else, so nothing crosses it
-                var f0 = P(0, yf); var f1 = P(fo, yf); var fs = P(fo, 0);
-                gr.DrawLine(dim, f0, f1);
-                gr.DrawLine(thin, fs.X, fs.Y - 2, f1.X, f1.Y - 4);
-                Lbl(gr, it, "f", (f0.X + f1.X) / 2, f0.Y - 12, false);
-
-                // t1: depth, at the middle of the floor
+                double zz = 0.12 * u;                              // schematic size of the allowances z1, z2
+                double a1 = fo + 0.32 * u, a2 = fo + 0.52 * u, a3 = fo + 0.72 * u, aEnd = fo + 0.82 * u;   // columns z1, t1, d1
                 double aT = sa;
                 foreach (var s in segs) if (double.IsNaN(s[4]) && Math.Abs(s[1] - s[3]) < 1e-12 && Math.Abs(s[1] - (R - t1)) < 1e-9) aT = (s[0] + s[2]) / 2;
-                // t1 outside on the right, as in the standard: extension lines carried out, arrows pointing in from outside
-                double at1 = 1.32 * u;
-                gr.DrawLine(dash, P(fo, 0), P(at1 + 0.04 * u, 0));
-                gr.DrawLine(thin, P(aT, t1), P(at1 + 0.04 * u, t1));
-                gr.DrawLine(lead, P(at1, -0.22 * u), P(at1, 0)); gr.DrawLine(lead, P(at1, t1 + 0.22 * u), P(at1, t1));
-                var tl = P(at1, t1 + 0.22 * u);
-                Lbl(gr, it, "t1", tl.X + 3, tl.Y - 6, false);
 
-                // r: corner radius, leader from the arc centre to the arc
+                // the shaft surface carried to the right (dash-dot) and the shaft flank carried up (thin), with its angle
+                gr.DrawLine(dash, P(fo, 0), P(aEnd, 0));
+                double Ls = 0.95 * u;
+                gr.DrawLine(thin, P(fo, 0), P(fo + Ls * Math.Cos(al), -Ls * Math.Sin(al)));
+                var ap = P(fo, 0); float ra = (float)(0.90 * u * sc);
+                gr.DrawArc(dim, ap.X - ra, ap.Y - ra, 2 * ra, 2 * ra, (float)-shaftDeg, (float)shaftDeg);
+                RotLbl(gr, Font, shaftDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", ap.X + ra + 1, ap.Y + 2, gr);
+
+                // z1 (allowance above the surface), t1 (depth) and d1 (diameter), stacked on the right, arrows pointing in from outside
+                float ah = (float)(0.12 * u * sc);
+                gr.DrawLine(thin, P(fo + zz / Math.Tan(al), -zz), P(a1 + 0.06 * u, -zz));
+                gr.DrawLine(thin, P(aT, t1), P(a2 + 0.06 * u, t1));
+                gr.DrawLine(dash, P(aEnd, 0), P(a3 + 0.06 * u, 0));
+                var z0 = P(a1, -zz); var z1p = P(a1, 0);
+                gr.DrawLine(lead, z0.X, z0.Y - ah, z0.X, z0.Y); gr.DrawLine(lead, z1p.X, z1p.Y + ah, z1p.X, z1p.Y);
+                RotLbl(gr, it, "z1", z1p.X - 14, z1p.Y + ah + 22, gr);
+                var q0 = P(a2, 0); var q1 = P(a2, t1);
+                gr.DrawLine(lead, q0.X, q0.Y - ah, q0.X, q0.Y); gr.DrawLine(lead, q1.X, q1.Y + ah, q1.X, q1.Y);
+                RotLbl(gr, it, "t1", q1.X - 14, q1.Y + ah + 22, gr);
+                var d0 = P(a3, 0); var d1p = P(a3, t1 + 0.55 * u);
+                gr.DrawLine(lead, d1p, d0);
+                RotLbl(gr, it, "d1", d1p.X - 14, d1p.Y - 2, gr);
+
+                // r: leader from inside the groove, arrowhead on the arc
                 var c = P(sa, yc); var ar = P(sa - 0.7071 * r, yc + 0.7071 * r);
                 gr.DrawLine(thin, c.X - 2, c.Y, c.X + 2, c.Y); gr.DrawLine(thin, c.X, c.Y - 2, c.X, c.Y + 2);
                 gr.DrawLine(lead, c, ar);
-                var rs = gr.MeasureString("r", it); Lbl(gr, it, "r", (c.X + ar.X) / 2 - rs.Width + 2, (c.Y + ar.Y) / 2 - rs.Height + 3, false);   // above the leader line
+                var rs = gr.MeasureString("r", it); Lbl(gr, it, "r", (c.X + ar.X) / 2 - rs.Width + 2, (c.Y + ar.Y) / 2 - rs.Height + 3, false);
 
-                // t2: recess into the wall, above the top of the flank, arrows pointing in from outside
-                double yt2 = -g - 0.14 * u;
+                // f (and t2) above the flank top, z2 above that
+                double yf = -(Math.Max(gg, 0.35 * u) + 0.28 * u), yz2 = yf - 0.30 * u;
+                gr.DrawLine(thin, P(0, yf - 0.04 * u), P(0, form == 'E' ? yc : -gg));
+                gr.DrawLine(thin, P(fo, yf - 0.04 * u), P(fo, 0));
+                gr.DrawLine(dim, P(0, yf), P(fo, yf));
+                var fm = P(fo / 2, yf); Lbl(gr, it, "f", fm.X, fm.Y - 15, false);
+
                 if (form != 'E')
                 {
-                    gr.DrawLine(thin, P(-t2e, yc), P(-t2e, yt2 - 0.04 * u));
-                    gr.DrawLine(thin, P(0, -g), P(0, yt2 - 0.04 * u));
-                    var l0 = P(-t2e - 0.16 * u, yt2); var l1 = P(-t2e, yt2); var r0 = P(0.16 * u, yt2); var r1 = P(0, yt2);
-                    gr.DrawLine(lead, l0, l1); gr.DrawLine(lead, r0, r1);
-                    Lbl(gr, it, "t2", l0.X - 22, l0.Y - 8, false);
-                }
+                    // t2: arrow from the left onto the flank's deepest point
+                    gr.DrawLine(thin, P(-t2e, yf - 0.04 * u), P(-t2e, yc));
+                    var l0 = P(-t2e - 0.28 * u, yf); var l1 = P(-t2e, yf);
+                    gr.DrawLine(lead, l0, l1);
+                    Lbl(gr, it, "t2", l0.X - 20, l0.Y - 8, true);
 
-                // g: height of the wall flank, outside the collar on the left
-                double ag = -0.80 * u;
-                var g0 = P(ag, 0); var g1 = P(ag, -g);
-                gr.DrawLine(dash, P(aMat - 0.02 * u, 0), P(0, 0)); gr.DrawLine(thin, P(aMat - 0.02 * u, -g), P(0, -g));
-                gr.DrawLine(dash, P(ag - 0.02 * u, 0), P(aMat, 0));
-                gr.DrawLine(dim, g0, g1);
-                Lbl(gr, it, "g", g0.X - 14, (g0.Y + g1.Y) / 2 - 8, false);
+                    // z2: allowance on the wall, where the wall flank carried up reaches its level
+                    double xz = (-gg - yz2) * Math.Tan(th);
+                    var ep = P(0, -gg);
+                    gr.DrawLine(thin, ep, P(xz, yz2 - 0.04 * u));
+                    gr.DrawLine(thin, P(xz, yz2 - 0.04 * u), P(xz, yz2 + 0.04 * u));
+                    var zl0 = P(-0.22 * u, yz2); var zl1 = P(0, yz2); var zr0 = P(xz + 0.22 * u, yz2); var zr1 = P(xz, yz2);
+                    gr.DrawLine(lead, zl0, zl1); gr.DrawLine(lead, zr0, zr1);
+                    Lbl(gr, it, "z2", zr0.X + 2, zr0.Y - 8, false);
 
-                // flank angles
-                // shaft flank angle, as in the standard: the dashed shaft surface carried past the flank's end, an arc between it and the flank, the value above
-                var ap = P(fo, 0);
-                float ra = (float)(0.30 * u * sc);
-                gr.DrawLine(dash, ap.X, ap.Y, P(fo + 0.18 * u, 0).X, ap.Y);
-                gr.DrawArc(thin, ap.X - ra, ap.Y - ra, 2 * ra, 2 * ra, (float)(180 - shaftDeg), (float)shaftDeg);
-                Lbl(gr, Font, shaftDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", P(fo + 0.18 * u, 0).X + 3, ap.Y - 17, false);
-                if (form != 'E')
-                {
-                    // wall flank angle, same way: the wall plane carried down (dashed) from where the flank leaves it, an arc, the value beside it
-                    var ep = P(0, -g);
-                    float rw = (float)(0.30 * u * sc);
-                    gr.DrawLine(dash, ep.X, ep.Y, ep.X, ep.Y + rw * 1.25f);
-                    gr.DrawArc(thin, ep.X - rw, ep.Y - rw, 2 * rw, 2 * rw, 90f, (float)wallDeg);
-                    Lbl(gr, Font, wallDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", ep.X + 5, ep.Y - 4, false);
+                    // g: from the flank top down to the floor, outside on the left
+                    double ag = -0.45 * u;
+                    gr.DrawLine(thin, ep, P(ag - 0.04 * u, -gg));
+                    gr.DrawLine(thin, P(aT, t1), P(ag - 0.04 * u, t1));
+                    gr.DrawLine(dim, P(ag, -gg), P(ag, t1));
+                    var gm = P(ag, (t1 - gg) / 2); Lbl(gr, it, "g", gm.X - 15, gm.Y - 8, false);
+
+                    if (form == 'F')
+                    {
+                        // wall flank angle: the wall plane carried down (dash-dot), the flank carried down (thin), the arc between them far below
+                        double yb8 = t1 + 0.40 * u;
+                        float rw = (float)((yb8 + gg) * sc);
+                        gr.DrawLine(dash, P(0, yc), P(0, yb8 + 0.06 * u));
+                        gr.DrawLine(thin, ep, new PointF(ep.X - (float)Math.Sin(th) * (rw + 0.06f * (float)(u * sc)), ep.Y + (float)Math.Cos(th) * (rw + 0.06f * (float)(u * sc))));
+                        gr.DrawArc(dim, ep.X - rw, ep.Y - rw, 2 * rw, 2 * rw, 90f, (float)wallDeg);
+                        Lbl(gr, Font, wallDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", ep.X - 0.22f * (float)(u * sc) - 8, ep.Y + rw - 17, false);
+                    }
+                    else
+                    {
+                        // included angle between the two flanks (G 55°, H 60°): arc about the point where the flanks meet
+                        double tt = (fo - gg * 0 + gg * Math.Tan(th)) / (Math.Sin(al) * Math.Tan(th) - Math.Cos(al));
+                        double vx = fo + tt * Math.Cos(al), vy = -tt * Math.Sin(al);
+                        var V = P(vx, vy);
+                        var fe = P((-gg - yz2) * Math.Tan(th), yz2);
+                        float rv = (float)Math.Sqrt(Sq(fe.X - V.X) + Sq(fe.Y - V.Y));
+                        gr.DrawLine(thin, P(fo, 0), new PointF(V.X + rv * (float)Math.Cos(al), V.Y - rv * (float)Math.Sin(al)));
+                        float inc = (float)(90 - wallDeg - shaftDeg);
+                        gr.DrawArc(dim, V.X - rv, V.Y - rv, 2 * rv, 2 * rv, -(90f - (float)wallDeg), inc);
+                        double mid = -(90 - wallDeg - inc / 2) * Math.PI / 180 + 0.0;
+                        double ma = (-(90 - wallDeg) + inc / 2) * Math.PI / 180;
+                        Lbl(gr, Font, inc.ToString("0.#", CultureInfo.InvariantCulture) + "°", V.X + (rv + 4) * (float)Math.Cos(ma) - 8, V.Y + (rv + 4) * (float)Math.Sin(ma) - 8, false);
+                    }
                 }
             }
+        }
+
+        static void RotLbl(Graphics gr, Font font, string text, float x, float y, Graphics _)
+        {
+            var st = gr.Save();
+            gr.TranslateTransform(x, y); gr.RotateTransform(-90);
+            gr.DrawString(text, font, Brushes.Black, 0, 0);
+            gr.Restore(st);
         }
 
         static void Lbl(Graphics gr, Font font, string text, float x, float y, bool background)
