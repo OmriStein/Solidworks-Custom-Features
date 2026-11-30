@@ -28,7 +28,7 @@ namespace MfgChamfer
         public Din509ValuesView()
         {
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-            Font = new Font("Segoe UI", 8.25f);
+            Font = new Font("Tahoma", 9f, FontStyle.Bold);
             BackColor = SystemColors.Control;
             Size = new Size(240, RowsHeight);
             for (int i = 0; i < Rows; i++)
@@ -218,7 +218,7 @@ namespace MfgChamfer
                 var c = P(sa, yc); var ar = P(sa - 0.7071 * r, yc + 0.7071 * r);
                 gr.DrawLine(thin, c.X - 2, c.Y, c.X + 2, c.Y); gr.DrawLine(thin, c.X, c.Y - 2, c.X, c.Y + 2);
                 gr.DrawLine(lead, c, ar);
-                Lbl(gr, it, "r", c.X + 4, c.Y - 15, false);   // beside the centre, clear of the flank angle
+                var rs = gr.MeasureString("r", it); Lbl(gr, it, "r", (c.X + ar.X) / 2 - rs.Width / 2 + 1, (c.Y + ar.Y) / 2 - rs.Height / 2, true);   // on the leader line
 
                 // t2: recess into the wall (forms with a wall flank)
                 if (form != 'E')
