@@ -196,7 +196,7 @@ namespace MfgChamfer
             using (var thin = new Pen(Color.FromArgb(60, 60, 60), 1f))
             using (var dim = new Pen(Color.FromArgb(40, 40, 40), 1f) { CustomStartCap = new AdjustableArrowCap(3, 4), CustomEndCap = new AdjustableArrowCap(3, 4) })
             using (var lead = new Pen(Color.FromArgb(40, 40, 40), 1f) { CustomEndCap = new AdjustableArrowCap(3, 4) })
-            using (var it = new Font(Font, FontStyle.Italic))
+            using (var it = new Font(Font, Font.Style | FontStyle.Italic))
             {
                 gr.DrawLine(dash, P(0, 0), P(fo, 0));   // the shaft surface across the groove
 
