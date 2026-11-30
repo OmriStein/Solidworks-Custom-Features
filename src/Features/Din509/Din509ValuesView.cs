@@ -260,7 +260,7 @@ namespace MfgChamfer
                 gr.DrawLine(thin, P(0, yf - 0.04 * u), P(0, form == 'E' ? yc : -gg));
                 gr.DrawLine(thin, P(fo, yf - 0.04 * u), P(fo, 0));
                 gr.DrawLine(dim, P(0, yf), P(fo, yf));
-                var fm = P(fo * 0.3, yf); Lbl(gr, it, "f", fm.X, fm.Y - 15, false);
+                var fm = P(fo / 2, yf); var fsz = gr.MeasureString("f", it); Lbl(gr, it, "f", fm.X - fsz.Width / 2 + 1, fm.Y - 15, false);
 
                 if (form != 'E')
                 {
