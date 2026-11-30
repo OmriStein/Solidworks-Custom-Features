@@ -244,9 +244,9 @@ namespace MfgChamfer
                 float ah = (float)(0.12 * u * sc);
                 gr.DrawLine(thin, P(aT, t1), P(a2 + 0.06 * u, t1));
                 var q0 = P(a2, 0); var q1 = P(a2, t1);
-                gr.DrawLine(thin, q0, q1);   // one line through both arrows, carried up past the surface
-                gr.DrawLine(lead, q0.X, q0.Y - 2 * ah, q0.X, q0.Y); gr.DrawLine(lead, q1.X, q1.Y + ah, q1.X, q1.Y);
-                RotLbl(gr, it, "t1", q1.X - 14, q1.Y + ah + 22, gr);
+                gr.DrawLine(thin, q0, q1);   // one line through both arrows, carried down past the floor line
+                gr.DrawLine(lead, q0.X, q0.Y - ah, q0.X, q0.Y); gr.DrawLine(lead, q1.X, q1.Y + 2 * ah, q1.X, q1.Y);
+                RotLbl(gr, it, "t1", q1.X - 14, q1.Y + 2 * ah + 22, gr);
 
                 // r: leader from inside the groove, arrowhead on the arc
                 var c = P(sa, yc); var ar = P(sa - 0.7071 * r, yc + 0.7071 * r);
