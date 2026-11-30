@@ -218,9 +218,11 @@ namespace MfgChamfer
         {
             if (loading || Id != IdCustom) return;
             p.Custom = Checked;
+            double r0 = p.R, t10 = p.T1, t20 = p.T2, f0 = p.F;
             if (!Checked && cur != null) SetFromCur();   // back to the table values
             ShowValues();
-            UpdatePreview();
+            // The undercut is the same when the box is just ticked, or when no custom value had been changed: skip the slow rebuild of the preview
+            if (p.R != r0 || p.T1 != t10 || p.T2 != t20 || p.F != f0) UpdatePreview();
         }
 
         // A value typed into a box (mm); only a custom undercut can be edited
