@@ -99,12 +99,33 @@ namespace MfgChamfer
                     if (seen.Add(k)) for (int i = 0; i + 1 < pts.Count; i++) line(pts[i], pts[i + 1]);
                     var c = (ICurve)e.GetCurve();
                     if (!c.IsCircle()) continue;
-            var cp = (double[])c.CircleParams;
+                    var cp = (double[])c.CircleParams;
                     double a = Dot(Sub(new[] { cp[0], cp[1], cp[2] }, o), ax);
                     if (!rings.Any(q => Math.Abs(q[0] - a) < 1e-7 && Math.Abs(q[1] - cp[6]) < 1e-7)) rings.Add(new[] { a, cp[6] });
                 }
                 if (rings.Count != 2) continue;
-                for (int k = 0; k < 16; k++) { double ang = k * 2 * Math.PI / 16; line(P(rings[0][0], rings[0][1], ang), P(rings[1][0], rings[1][1], ang)); }
+                var sf = (ISurface)f.GetSurface();
+                double[] tp = sf.IsTorus() ? sf.TorusParams as double[] : null;   // a corner radius: the strokes follow its curve, not a chord
+                for (int k = 0; k < 16; k++)
+                {
+                    double ang = k * 2 * Math.PI / 16;
+                    var p0 = P(rings[0][0], rings[0][1], ang); var p1 = P(rings[1][0], rings[1][1], ang);
+                    if (tp != null && tp.Length >= 8)
+                    {
+                        try
+                        {
+                            var tc = new[] { tp[0], tp[1], tp[2] }; var tax = Norm(new[] { tp[3], tp[4], tp[5] });
+                            var rv = Sub(Sub(p0, tc), Scale(tax, Dot(Sub(p0, tc), tax)));
+                            var cen = Add(tc, Scale(Norm(rv), tp[6]));
+                            var nrm = Norm(Cross(Sub(p0, cen), Sub(p1, cen)));
+                            var arc = ((ICurve)m.CreateArc(cen, nrm, tp[7], p0, p1)).CreateTrimmedCurve2(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]);
+                            var aw = arc == null ? null : m.CreateWireBody(new[] { arc }, (int)swCreateWireBodyOptions_e.swCreateWireBodyByDefault) as IBody2;
+                            if (aw != null) { res.Add(aw); continue; }
+                        }
+                        catch (Exception) { }
+                    }
+                    line(p0, p1);
+                }
             }
             return res;
         }
