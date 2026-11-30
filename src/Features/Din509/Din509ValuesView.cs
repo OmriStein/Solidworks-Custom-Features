@@ -218,7 +218,7 @@ namespace MfgChamfer
                 var c = P(sa, yc); var ar = P(sa - 0.7071 * r, yc + 0.7071 * r);
                 gr.DrawLine(thin, c.X - 2, c.Y, c.X + 2, c.Y); gr.DrawLine(thin, c.X, c.Y - 2, c.X, c.Y + 2);
                 gr.DrawLine(lead, c, ar);
-                var rs = gr.MeasureString("r", it); Lbl(gr, it, "r", (c.X + ar.X) / 2 - rs.Width / 2 + 1, (c.Y + ar.Y) / 2 - rs.Height / 2, true);   // on the leader line
+                var rs = gr.MeasureString("r", it); Lbl(gr, it, "r", (c.X + ar.X) / 2 - rs.Width + 2, (c.Y + ar.Y) / 2 - rs.Height + 3, false);   // above the leader line
 
                 // t2: recess into the wall (forms with a wall flank)
                 if (form != 'E')
