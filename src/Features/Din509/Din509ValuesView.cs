@@ -239,7 +239,8 @@ namespace MfgChamfer
                 gr.DrawLine(thin, P(fo, 0), P(fo + Ls * Math.Cos(al), -Ls * Math.Sin(al)));
                 var ap = P(fo, 0); float ra = (float)(1.45 * u * sc);
                 gr.DrawArc(dim, ap.X - ra, ap.Y - ra, 2 * ra, 2 * ra, (float)-shaftDeg, (float)shaftDeg);
-                RotLbl(gr, Font, shaftDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", ap.X + ra + 1, ap.Y + 2, gr);
+                var sv = shaftDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°";
+                RotLbl(gr, Font, sv, ap.X + ra + 1, ap.Y - ra * (float)Math.Sin(al) / 2 + gr.MeasureString(sv, Font).Width / 2, gr);   // centred along the arc
 
                 // t1 (depth) on the right, arrows pointing in from outside
                 float ah = (float)(0.12 * u * sc);
@@ -304,10 +305,10 @@ namespace MfgChamfer
                         float inc = (float)(90 - wallDeg - shaftDeg);
                         gr.DrawArc(dim, V.X - rv, V.Y - rv, 2 * rv, 2 * rv, -(90f - (float)wallDeg), inc);
                         double mid = -(90 - wallDeg - inc / 2) * Math.PI / 180 + 0.0;
-                        double ma = (-(90 - wallDeg) + inc * 0.3) * Math.PI / 180;   // upper part of the arc, above the f dimension line
+                        double ma = (-(90 - wallDeg) + inc / 2) * Math.PI / 180;   // middle of the arc
                         var iv = inc.ToString("0.#", CultureInfo.InvariantCulture) + "°"; var isz = gr.MeasureString(iv, Font);
-                        float rl = rv + isz.Width / 2 + 2;
-                        Lbl(gr, Font, iv, V.X + rl * (float)Math.Cos(ma) - isz.Width / 2 + 1, V.Y + rl * (float)Math.Sin(ma) - isz.Height / 2, false);   // outside the arc, as in the standard
+                        float rl = rv;
+                        Lbl(gr, Font, iv, V.X + rl * (float)Math.Cos(ma) - isz.Width / 2 + 1, V.Y + rl * (float)Math.Sin(ma) - isz.Height / 2, true);   // centred on the arc
                     }
                 }
             }
