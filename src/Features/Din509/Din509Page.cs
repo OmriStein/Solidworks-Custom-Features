@@ -32,9 +32,8 @@ namespace MfgChamfer
         double shaftR;                                // shaft (or bore) radius of the picked edge, m (0 = no edge)
         IPropertyManagerPageCheckbox chkCustom;
         Din509ValuesView view;                        // cross section and values (a window control)
-        IPropertyManagerPageBitmapButton pic;               // the cross section, redrawn as a bitmap file
+        readonly IPropertyManagerPageBitmap[] pics = new IPropertyManagerPageBitmap[4];   // one schematic cross section per form (E F G H)
         readonly IPropertyManagerPageTextbox[] box = new IPropertyManagerPageTextbox[5];   // r, t1, t2, f, g
-        int picN; string lastBmp;
         IEdge edge;
         bool ok, loading, shown, busy;
         string problem, edgeError;                    // why the current choice cannot be built (OK keeps the page open)
@@ -80,8 +79,25 @@ namespace MfgChamfer
                 "Use custom values", left, cOpts, "Off: the values follow the table. On: the values can be changed.");
             chkCustom.Checked = p.Custom;
             view = new Din509ValuesView();
-            // shortcut: no cross-section picture yet, SOLIDWORKS shows none of the bitmap controls tried (see UpdatePic); values only
             keep.Add(view);
+            // One schematic picture per form. SOLIDWORKS cannot change a bitmap once the page is shown, so all four are set now and the form picks which is visible.
+            for (int i = 0; i < 4; i++)
+            {
+                char fc = "EFGH"[i];
+                pics[i] = (IPropertyManagerPageBitmap)g3.AddControl2(60 + i, (short)swPropertyManagerPageControlType_e.swControlType_Bitmap, "", left, cOpts, "Cross section of the undercut (DIN 509 names)");
+                keep.Add(pics[i]);
+                try
+                {
+                    var pr = Din509Params.From(Din509Table.For(fc, 40)[0]);
+                    double fo = 0;
+                    Din509Table.Profile(fc, 0.01, pr.R, pr.T1, pr.T2, pr.F, false, out fo);
+                    view.SetState(fc, pr.R, pr.T1, pr.T2, pr.F, fo, -Din509Table.WallDepth(fc, pr.R, pr.T1, pr.T2), Din509Table.ShaftAngle(fc), Din509Table.WallAngle(fc), false);
+                    string bp = Path.Combine(Path.GetTempPath(), "din509_sec_" + fc + ".bmp"), mp = Path.Combine(Path.GetTempPath(), "din509_sec_mask.bmp");
+                    view.SaveBmp(bp, mp);
+                    pics[i].SetBitmapByName(bp, mp);
+                }
+                catch (Exception ex) { Core.Log("DIN509 picture " + fc + ": " + ex.Message); }
+            }
             string[] lbl = { "r   radius", "t1   depth", "t2   wall cut depth", "f   width", "g   wall flank height" };
             for (int i = 0; i < lbl.Length; i++)
             {
@@ -179,18 +195,12 @@ namespace MfgChamfer
             finally { loading = was; }
         }
 
-        // The cross section as a new bitmap file (SOLIDWORKS caches a bitmap by its name)
+        // Show the picture of the chosen form
         void UpdatePic()
         {
-            if (pic == null) return;
-            string path = Path.Combine(Path.GetTempPath(), "din509_sec_" + (++picN) + ".bmp"), mask = Path.Combine(Path.GetTempPath(), "din509_sec_mask.bmp");
-            view.SaveBmp(path, mask);
-            string png = Path.ChangeExtension(path, ".png");
-            try { Core.Log("DIN509 pic set (png list): " + pic.SetBitmapsByName3(new[] { png }, new[] { png })); }
-            catch (Exception ex) { Core.Log("DIN509 pic png list failed: " + ex.Message); Core.Log("DIN509 pic set (bmp): " + pic.SetBitmapsByName2(path, mask)); }
-            try { ((IPropertyManagerPageControl)pic).Width = 330; Core.Log("DIN509 pic width now " + ((IPropertyManagerPageControl)pic).Width); } catch (Exception ex) { Core.Log("DIN509 pic width: " + ex.Message); }
-            if (lastBmp != null) try { File.Delete(lastBmp); } catch { }
-            lastBmp = path;
+            char f = p.FormChar;
+            for (int i = 0; i < pics.Length; i++)
+                if (pics[i] != null) ((IPropertyManagerPageControl)pics[i]).Visible = "EFGH"[i] == f;
         }
 
         public override void OnSelectionboxListChanged(int Id, int Count) { if (!loading) { Refill(); UpdatePreview(); } }

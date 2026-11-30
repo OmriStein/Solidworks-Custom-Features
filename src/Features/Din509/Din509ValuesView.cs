@@ -96,9 +96,8 @@ namespace MfgChamfer
         }
 
         // The drawing alone, as a 24 bit bitmap plus an all black (fully opaque) mask, for a PropertyManager bitmap control
-        public void SaveBmp(string path, string mask)
+        public void SaveBmp(string path, string mask, int W = 330, int H = 200)
         {
-            const int W = 330, H = 200;
             using (var b = new Bitmap(W, H, System.Drawing.Imaging.PixelFormat.Format24bppRgb))
             {
                 using (var gr = Graphics.FromImage(b))
@@ -113,7 +112,7 @@ namespace MfgChamfer
             }
             using (var m = new Bitmap(W, H, System.Drawing.Imaging.PixelFormat.Format24bppRgb))
             {
-                using (var gr = Graphics.FromImage(m)) gr.Clear(Color.White);
+                using (var gr = Graphics.FromImage(m)) gr.Clear(Color.Black);
                 m.Save(mask, System.Drawing.Imaging.ImageFormat.Bmp);
             }
         }
