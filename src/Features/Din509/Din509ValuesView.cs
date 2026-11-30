@@ -161,7 +161,7 @@ namespace MfgChamfer
             try { fill = Din509Table.Fill(form, R, r, t1, t2, false); } catch (Exception) { }
 
             double u = Math.Max(fo, 1e-4);
-            double aMin = -0.42 * u, aMax = 1.10 * u;
+            double aMin = -0.58 * u, aMax = 1.10 * u;
             double yTop = -Math.Max(g, 0.35 * u) * 1.2 - 0.12 * u, yBot = Math.Max(t1 * 2.4, 0.30 * u);
             const double mx = 8, my = 8;
             double sc = Math.Min((area.Width - 2 * mx) / (aMax - aMin), (area.Height - 2 * my) / (yBot - yTop));
@@ -201,7 +201,8 @@ namespace MfgChamfer
                 gr.DrawLine(dash, P(0, 0), P(fo, 0));   // the shaft surface across the groove
 
                 // f: width at the surface
-                var f0 = P(0, -0.22 * u); var f1 = P(fo, -0.22 * u); var fs = P(fo, 0);
+                double yf = yTop + 0.10 * (yBot - yTop);   // above everything else, so nothing crosses it
+                var f0 = P(0, yf); var f1 = P(fo, yf); var fs = P(fo, 0);
                 gr.DrawLine(dim, f0, f1);
                 gr.DrawLine(thin, fs.X, fs.Y - 2, f1.X, f1.Y - 4);
                 Lbl(gr, it, "f", (f0.X + f1.X) / 2, f0.Y - 12, false);
@@ -217,27 +218,27 @@ namespace MfgChamfer
                 var c = P(sa, yc); var ar = P(sa - 0.7071 * r, yc + 0.7071 * r);
                 gr.DrawLine(thin, c.X - 2, c.Y, c.X + 2, c.Y); gr.DrawLine(thin, c.X, c.Y - 2, c.X, c.Y + 2);
                 gr.DrawLine(lead, c, ar);
-                Lbl(gr, it, "r", (c.X + ar.X) / 2 + 2, (c.Y + ar.Y) / 2 - 12, false);
+                Lbl(gr, it, "r", c.X + 4, c.Y - 15, false);   // beside the centre, clear of the flank angle
 
                 // t2: recess into the wall (forms with a wall flank)
                 if (form != 'E')
                 {
-                    var l0 = P(-t2e - 0.16 * u, yc); var l1 = P(-t2e, yc); var r0 = P(0.16 * u, yc); var r1 = P(0, yc);
+                    var l0 = P(-t2e - 0.12 * u, yc); var l1 = P(-t2e, yc); var r0 = P(0.16 * u, yc); var r1 = P(0, yc);
                     gr.DrawLine(lead, l0, l1); gr.DrawLine(lead, r0, r1);
                     gr.DrawLine(thin, l1.X, l1.Y - 6, l1.X, l1.Y + 6);
                     Lbl(gr, it, "t2", l0.X - 14, l0.Y - 7, true);
                 }
 
                 // g: height of the wall flank on the shoulder
-                var g0 = P(-0.12 * u, 0); var g1 = P(-0.12 * u, -g);
-                gr.DrawLine(dash, P(-0.14 * u, 0), P(0, 0)); gr.DrawLine(thin, P(-0.14 * u, -g), P(0, -g));
+                var g0 = P(-0.42 * u, 0); var g1 = P(-0.42 * u, -g);   // left of the t2 arrow
+                gr.DrawLine(dash, P(-0.44 * u, 0), P(0, 0)); gr.DrawLine(thin, P(-0.44 * u, -g), P(0, -g));
                 gr.DrawLine(dim, g0, g1);
                 Lbl(gr, it, "g", g0.X - 12, (g0.Y + g1.Y) / 2 - 7, true);
 
                 // flank angles
-                var fl = segs[segs.Count - 3];   // the straight flank up to the shaft surface
+                var fl = segs[segs.Count - 2];   // the straight flank up to the shaft surface (the last segment closes the tool)
                 var fm = P((fl[0] + fl[2]) / 2, R - (fl[1] + fl[3]) / 2);
-                Lbl(gr, Font, shaftDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", fm.X + 2, fm.Y - 14, false);
+                Lbl(gr, Font, shaftDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", fm.X - 6, fm.Y - 17, false);
                 if (form != 'E')
                 {
                     var wl = segs[0];            // the wall flank
