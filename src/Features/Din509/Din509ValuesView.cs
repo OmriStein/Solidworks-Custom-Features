@@ -260,7 +260,7 @@ namespace MfgChamfer
                 gr.DrawLine(thin, P(0, yf - 0.04 * u), P(0, form == 'E' ? yc : -gg));
                 gr.DrawLine(thin, P(fo, yf - 0.04 * u), P(fo, 0));
                 gr.DrawLine(dim, P(0, yf), P(fo, yf));
-                var fm = P(fo / 2, yf); Lbl(gr, it, "f", fm.X, fm.Y - 15, false);
+                var fm = P(fo * 0.3, yf); Lbl(gr, it, "f", fm.X, fm.Y - 15, false);
 
                 if (form != 'E')
                 {
@@ -303,7 +303,7 @@ namespace MfgChamfer
                         float inc = (float)(90 - wallDeg - shaftDeg);
                         gr.DrawArc(dim, V.X - rv, V.Y - rv, 2 * rv, 2 * rv, -(90f - (float)wallDeg), inc);
                         double mid = -(90 - wallDeg - inc / 2) * Math.PI / 180 + 0.0;
-                        double ma = (-(90 - wallDeg) + inc / 2) * Math.PI / 180;   // middle of the arc
+                        double ma = (-(90 - wallDeg) + inc * 0.7) * Math.PI / 180;   // on the arc, below the f dimension line
                         var iv = inc.ToString("0.#", CultureInfo.InvariantCulture) + "°"; var isz = gr.MeasureString(iv, Font);
                         Lbl(gr, Font, iv, V.X + rv * (float)Math.Cos(ma) - isz.Width / 2 + 1, V.Y + rv * (float)Math.Sin(ma) - isz.Height / 2, true);   // centred on the arc
                     }
