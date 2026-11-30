@@ -228,12 +228,12 @@ namespace MfgChamfer
             using (var lead = new Pen(Color.FromArgb(40, 40, 40), 1f) { CustomEndCap = new AdjustableArrowCap(3, 4) })
             using (var it = new Font(Font, Font.Style | FontStyle.Italic))
             {
-                double a2 = fo + 0.40 * u, aEnd = fo + 0.60 * u;   // column t1
+                double a2 = fo + 0.40 * u, aEnd = fo + 0.90 * u;   // column t1; the surface line runs to the 15° arc
                 double aT = sa;
                 foreach (var s in segs) if (double.IsNaN(s[4]) && Math.Abs(s[1] - s[3]) < 1e-12 && Math.Abs(s[1] - (R - t1)) < 1e-9) aT = (s[0] + s[2]) / 2;
 
                 // the shaft surface carried to the right (dash-dot) and the shaft flank carried up (thin), with its angle
-                gr.DrawLine(dash, P(fo, 0), P(aEnd, 0));
+                gr.DrawLine(thin, P(fo, 0), P(aEnd, 0));
                 double Ls = 0.95 * u;
                 gr.DrawLine(thin, P(fo, 0), P(fo + Ls * Math.Cos(al), -Ls * Math.Sin(al)));
                 var ap = P(fo, 0); float ra = (float)(0.90 * u * sc);
@@ -287,7 +287,7 @@ namespace MfgChamfer
                         gr.DrawLine(dash, P(0, yc), P(0, yb8 + 0.06 * u));
                         gr.DrawLine(thin, ep, new PointF(ep.X - (float)Math.Sin(th) * (rw + 0.06f * (float)(u * sc)), ep.Y + (float)Math.Cos(th) * (rw + 0.06f * (float)(u * sc))));
                         gr.DrawArc(dim, ep.X - rw, ep.Y - rw, 2 * rw, 2 * rw, 90f, (float)wallDeg);
-                        Lbl(gr, Font, wallDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", ep.X - 0.22f * (float)(u * sc) - 8, ep.Y + rw - 17, false);
+                        Lbl(gr, Font, wallDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", ep.X - (rw - 22) * (float)Math.Sin(th / 2) - 9, ep.Y + (rw - 22) * (float)Math.Cos(th / 2) - 8, true);   // inside the angle
                     }
                     else
                     {
