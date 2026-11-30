@@ -79,10 +79,11 @@ namespace MfgChamfer
             chkCustom.Checked = p.Custom;
             view = new Din509ValuesView();
             view.ValueEdited += OnViewEdited;
-            var forceHandle = view.Handle;   // create the window now: SOLIDWORKS parents it when the control is created
-            wfh = (IPropertyManagerPageWindowFromHandle)g3.AddControl2(IdView, (short)swPropertyManagerPageControlType_e.swControlType_WindowFromHandle,
+            var wc = g3.AddControl2(IdView, (short)swPropertyManagerPageControlType_e.swControlType_WindowFromHandle,
                 "", left, cOpts, "Cross section of the undercut and its values (DIN 509 names)");
-            wfh.Height = view.RowsHeight;
+            Core.Log("DIN509 view control: " + (wc == null ? "null" : wc.GetType().Name));
+            wfh = (IPropertyManagerPageWindowFromHandle)wc;
+            try { wfh.Height = view.RowsHeight; Core.Log("DIN509 height set"); } catch (Exception ex) { Core.Log("DIN509 height set failed: " + ex.Message); }
             keep.Add(wfh); keep.Add(view);
 
             Addin.PageOpen = true;
@@ -194,7 +195,8 @@ namespace MfgChamfer
 
         public override int OnWindowFromHandleControlCreated(int Id, bool Status)
         {
-            if (Id == IdView && Status) wfh.SetWindowHandlex64(view.Handle.ToInt64());
+            Core.Log("DIN509 view created cb id=" + Id + " status=" + Status);
+            if (Id == IdView) { bool ok = wfh.SetWindowHandlex64(view.Handle.ToInt64());  Core.Log("DIN509 view handle set: " + ok); }
             return 0;
         }
 
