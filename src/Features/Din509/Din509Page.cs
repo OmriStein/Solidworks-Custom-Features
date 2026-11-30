@@ -16,7 +16,7 @@ namespace MfgChamfer
     [ComVisible(true)]
     public class Din509Page : FeaturePage
     {
-        const int IdSel = 10, IdForm = 20, IdSize = 21;
+        const int IdSel = 10, IdForm = 20, IdSize = 21, IdCustom = 30, IdView = 31;
         static readonly string[] FormNames = { "E   no wall cut", "F   wall flank 8\u00B0", "G   small included angle (55\u00B0)", "H   large included angle (60\u00B0)" };
         const string Hint = "Select the circular edge where the shaft or bore meets the shoulder (the inner corner), then the undercut form and size.\n" +
                             "Sizes listed fit the diameter (DIN 509, Table 1; for bores the standard applies the same values by analogy).";
@@ -24,11 +24,15 @@ namespace MfgChamfer
         readonly IModelDoc2 model;
         readonly IFeature feat;            // null when inserting
         readonly IMacroFeatureData data;   // null when inserting
-        readonly Din509Params p;
+        Din509Params p;
         IPropertyManagerPageSelectionbox sel;
         IPropertyManagerPageCombobox cbForm, cbSize;
         List<Din509Row> rows = new List<Din509Row>();
         Din509Row cur;
+        double shaftR;                                // shaft (or bore) radius of the picked edge, m (0 = no edge)
+        IPropertyManagerPageCheckbox chkCustom;
+        Din509ValuesView view;                        // cross section and values (a window control)
+        IPropertyManagerPageWindowFromHandle wfh;
         IEdge edge;
         bool ok, loading, shown, busy;
         string problem, edgeError;                    // why the current choice cannot be built (OK keeps the page open)
@@ -69,6 +73,18 @@ namespace MfgChamfer
             keep.Add(g2.AddControl2(IdSize + 100, (short)swPropertyManagerPageControlType_e.swControlType_Label, "Size (radius x depth)", left, cOpts, ""));
             cbSize = (IPropertyManagerPageCombobox)g2.AddControl2(IdSize, (short)swPropertyManagerPageControlType_e.swControlType_Combobox, "Size", indent, cOpts, "radius r x depth t1 (mm)");
 
+            var g3 = (IPropertyManagerPageGroup)page.AddGroupBox(3, "Undercut Values", gOpts); keep.Add(g3);
+            chkCustom = (IPropertyManagerPageCheckbox)g3.AddControl2(IdCustom, (short)swPropertyManagerPageControlType_e.swControlType_Checkbox,
+                "Use custom values", left, cOpts, "Off: the values follow the table. On: the values can be changed.");
+            chkCustom.Checked = p.Custom;
+            view = new Din509ValuesView();
+            view.ValueEdited += OnViewEdited;
+            var forceHandle = view.Handle;   // create the window now: SOLIDWORKS parents it when the control is created
+            wfh = (IPropertyManagerPageWindowFromHandle)g3.AddControl2(IdView, (short)swPropertyManagerPageControlType_e.swControlType_WindowFromHandle,
+                "", left, cOpts, "Cross section of the undercut and its values (DIN 509 names)");
+            wfh.Height = view.RowsHeight;
+            keep.Add(wfh); keep.Add(view);
+
             Addin.PageOpen = true;
             page.Show2(0);
             sel.SetSelectionFocus();
@@ -104,8 +120,9 @@ namespace MfgChamfer
                 edge = PickedEdge();
                 edgeError = null;
                 double d1 = 0;
+                shaftR = 0;
                 if (edge != null)
-                    try { d1 = 2000 * Din509Engine.ShaftRadius(edge); Message(Hint); }
+                    try { shaftR = Din509Engine.ShaftRadius(edge); d1 = 2000 * shaftR; Message(Hint); }
                     catch (Exception ex) { edgeError = ex.Message; Message(ex.Message); edge = null; }
                 char form = "EFGH"[Math.Max(0, (int)cbForm.CurrentSelection)];
                 rows = Din509Table.For(form, d1);
@@ -114,8 +131,33 @@ namespace MfgChamfer
                 int k = rows.FindIndex(r => Math.Abs(r.R / 1000 - p.R) < 1e-7 && Math.Abs(r.T1 / 1000 - p.T1) < 1e-7);
                 cbSize.CurrentSelection = (short)Math.Max(0, k);
                 cur = rows[Math.Max(0, k)];
+                if (!p.Custom) SetFromCur();
+                ShowValues();
             }
             finally { loading = false; }
+        }
+
+        // The table values of the chosen size (keeps the custom flag)
+        void SetFromCur()
+        {
+            bool c = p.Custom;
+            p = Din509Params.From(cur);
+            p.Custom = c;
+        }
+
+        // Cross section and values: the table or custom values (editable only when custom) and the derived geometry (always read only)
+        void ShowValues()
+        {
+            if (view == null) return;
+            char f = p.FormChar;
+            double fOut = 0, g = 0;
+            try
+            {
+                Din509Table.Profile(f, 0.01, p.R, p.T1, p.T2, p.F, false, out fOut);
+                g = -Din509Table.WallDepth(f, p.R, p.T1, p.T2);
+            }
+            catch (Exception) { }   // invalid custom values: the view and the preview say why
+            view.SetState(f, p.R, p.T1, p.T2, p.F, fOut, g, Din509Table.ShaftAngle(f), Din509Table.WallAngle(f), p.Custom);
         }
 
         public override void OnSelectionboxListChanged(int Id, int Count) { if (!loading) { Refill(); UpdatePreview(); } }
@@ -124,8 +166,36 @@ namespace MfgChamfer
         {
             if (loading) return;
             if (Id == IdForm) { p.Form = "EFGH"[Math.Max(0, Item)].ToString(); Refill(); }
-            else if (Id == IdSize && Item >= 0 && Item < rows.Count) { cur = rows[Item]; p.R = cur.R / 1000; p.T1 = cur.T1 / 1000; }
+            else if (Id == IdSize && Item >= 0 && Item < rows.Count) { cur = rows[Item]; SetFromCur(); }
+            ShowValues();
             UpdatePreview();
+        }
+
+        public override void OnCheckboxCheck(int Id, bool Checked)
+        {
+            if (loading || Id != IdCustom) return;
+            p.Custom = Checked;
+            if (!Checked && cur != null) SetFromCur();   // back to the table values
+            ShowValues();
+            UpdatePreview();
+        }
+
+        // A value typed into the view (mm); only a custom undercut can be edited
+        void OnViewEdited(string name, double mm)
+        {
+            if (loading || !p.Custom) return;
+            double v = mm / 1000;
+            if (v <= 0 && name != "t2") { ShowValues(); return; }
+            if (name == "r") p.R = v; else if (name == "t1") p.T1 = v; else if (name == "t2") p.T2 = v; else if (name == "f") p.F = v;
+            else return;
+            ShowValues();
+            UpdatePreview();
+        }
+
+        public override int OnWindowFromHandleControlCreated(int Id, bool Status)
+        {
+            if (Id == IdView && Status) wfh.SetWindowHandlex64(view.Handle.ToInt64());
+            return 0;
         }
 
         // Live preview (native style, like the CNC chamfer): the part with the undercut cut in, the real part hidden, and yellow strokes
@@ -144,7 +214,7 @@ namespace MfgChamfer
                 try
                 {
                     var modeler = (IModeler)sw.GetModeler();
-                    var np = Din509Params.From(cur);
+                    var np = p;
                     var orig = (IBody2)edge.GetBody();
                     pristine = (IBody2)orig.Copy();
                     var origFaces = ((object[])pristine.GetFaces()).Cast<IFace2>().ToList();
@@ -255,6 +325,7 @@ namespace MfgChamfer
             ok = Reason == (int)swPropertyManagerPageCloseReasons_e.swPropertyManagerPageClose_Okay;
             if (ok)
             {
+                try { view.CommitPending(); } catch { }   // a value still being typed
                 edge = PickedEdge();
                 string why = edge == null || cur == null ? "Select the circular shoulder edge first." : edgeError ?? problem;
                 if (why == null) try { Din509Engine.ShaftRadius(edge); } catch (Exception ex) { why = ex.Message; }   // re-check the edge that is picked right now
@@ -277,7 +348,7 @@ namespace MfgChamfer
             try
             {
                 if (!ok) { ClearPreview(); if (data != null) data.ReleaseSelectionAccess(); return; }
-                var np = Din509Params.From(cur);
+                var np = p;
                 Din509Def.Last = np;
                 // Freeze the view, rebuild, then drop the preview and redraw once.
                 try { view = model.ActiveView as IModelView; if (view != null) view.EnableGraphicsUpdate = false; } catch { view = null; }

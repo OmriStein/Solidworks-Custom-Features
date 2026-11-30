@@ -1,0 +1,220 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Globalization;
+using System.Linq;
+using System.Windows.Forms;
+namespace MfgChamfer
+{
+    // The values box of the DIN 509 page: a cross section of the undercut on the left (drawn from the same profile the cut uses)
+    // and the standard's parameters with their values on the right. Hosted in the PropertyManager page as a window control.
+    public class Din509ValuesView : UserControl
+    {
+        public event Action<string, double> ValueEdited;   // parameter name, new value in mm
+
+        static readonly string[] Names = { "r", "t1", "t2", "f", "g", "shaft flank", "wall flank" };
+        const int Rows = 7, RowH = 26, RightW = 124;
+        readonly Label[] labels = new Label[Rows];
+        readonly TextBox[] boxes = new TextBox[Rows];
+        readonly double[] shown = new double[Rows];        // values (mm, degrees) as last put into the boxes
+        char form = 'F';
+        double r = 0.0008, t1 = 0.0003, t2 = 0.0002, f = 0.0025, fOut = 0.0025, g = 0.002, shaftDeg = 15, wallDeg = 8;   // metres
+        bool custom, setting;
+
+        public int RowsHeight { get { return Rows * RowH + 8; } }
+
+        public Din509ValuesView()
+        {
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            Font = new Font("Segoe UI", 8.25f);
+            BackColor = SystemColors.Control;
+            Size = new Size(240, RowsHeight);
+            for (int i = 0; i < Rows; i++)
+            {
+                labels[i] = new Label { Text = Names[i], AutoSize = false, TextAlign = ContentAlignment.MiddleRight };
+                boxes[i] = new TextBox { Tag = Names[i], TextAlign = HorizontalAlignment.Right };
+                boxes[i].KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { Commit((TextBox)s); e.SuppressKeyPress = true; } };
+                boxes[i].Leave += (s, e) => Commit((TextBox)s);
+                Controls.Add(labels[i]);
+                Controls.Add(boxes[i]);
+            }
+            LayoutRows();
+        }
+
+        void LayoutRows()
+        {
+            if (labels[Rows - 1] == null || boxes[Rows - 1] == null) return;   // a resize during construction, before the rows exist
+            int x0 = Math.Max(60, Width - RightW);
+            for (int i = 0; i < Rows; i++)
+            {
+                int y = 4 + i * RowH;
+                labels[i].SetBounds(x0, y + 2, 66, 20);
+                boxes[i].SetBounds(x0 + 68, y, Math.Max(40, Width - x0 - 70), 22);
+            }
+        }
+        protected override void OnResize(EventArgs e) { base.OnResize(e); LayoutRows(); }
+
+        // Lengths in metres, angles in degrees. fOut = width at the surface (derived for G and H), g = height of the wall flank on the shoulder.
+        public void SetState(char form, double r, double t1, double t2, double f, double fOut, double g, double shaftDeg, double wallDeg, bool custom)
+        {
+            this.form = form; this.r = r; this.t1 = t1; this.t2 = t2; this.f = f; this.fOut = fOut; this.g = g;
+            this.shaftDeg = shaftDeg; this.wallDeg = wallDeg; this.custom = custom;
+            var v = new[] { r * 1000, t1 * 1000, form == 'E' ? 0 : t2 * 1000, fOut * 1000, g * 1000, shaftDeg, form == 'E' ? 0 : wallDeg };
+            var editable = new[] { custom, custom, custom && form != 'E', custom && (form == 'E' || form == 'F'), false, false, false };
+            setting = true;
+            try
+            {
+                for (int i = 0; i < Rows; i++)
+                {
+                    shown[i] = v[i];
+                    boxes[i].ReadOnly = !editable[i];
+                    boxes[i].TabStop = editable[i];
+                    boxes[i].BackColor = editable[i] ? SystemColors.Window : SystemColors.Control;
+                    boxes[i].ForeColor = editable[i] ? SystemColors.WindowText : SystemColors.GrayText;
+                    boxes[i].Text = v[i].ToString("0.###", CultureInfo.InvariantCulture);
+                }
+            }
+            finally { setting = false; }
+            Invalidate();
+        }
+
+        // An edit that has not been committed yet (the box still has the focus) is taken over, e.g. when OK is pressed
+        public void CommitPending() { var b = ActiveControl as TextBox; if (b != null) Commit(b); }
+
+        void Commit(TextBox b)
+        {
+            if (setting || b.ReadOnly) return;
+            int i = Array.IndexOf(boxes, b);
+            double v;
+            if (double.TryParse(b.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v >= 0)
+            {
+                if (Math.Abs(v - shown[i]) > 1e-9 && ValueEdited != null) ValueEdited((string)b.Tag, v);
+            }
+            else SetState(form, r, t1, t2, f, fOut, g, shaftDeg, wallDeg, custom);   // not a number: back to the current value
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var gr = e.Graphics;
+            gr.Clear(BackColor);
+            gr.SmoothingMode = SmoothingMode.AntiAlias;
+            var area = new RectangleF(0, 0, Math.Max(40, Width - RightW - 4), RowsHeight);
+            try { Draw(gr, area); }
+            catch (Exception) { gr.DrawString("cannot draw", Font, Brushes.Firebrick, area.X + 4, area.Y + 4); }
+        }
+
+        static double Sq(double x) { return x * x; }
+
+        // The cut profile in (a, y): a along the shaft from the shoulder wall, y = depth below the surface (down)
+        void Draw(Graphics gr, RectangleF area)
+        {
+            const double R = 0.01;   // only the shape matters here, not the shaft diameter
+            double fo;
+            List<double[]> segs;
+            try { segs = Din509Table.Profile(form, R, r, t1, t2, f, false, out fo); }
+            catch (Exception ex)
+            {
+                gr.DrawString(ex.Message, Font, Brushes.Firebrick, area, new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center });
+                return;
+            }
+            double t2e = form == 'E' ? 0 : t2, sa = r - t2e, yc = t1 - r;
+
+            var pts = new List<double[]>();   // the closed tool outline, arcs sampled
+            foreach (var s in segs)
+            {
+                if (double.IsNaN(s[4])) { pts.Add(new[] { s[0], R - s[1] }); pts.Add(new[] { s[2], R - s[3] }); continue; }
+                double ca = s[4], cy = R - s[5], rad = Math.Sqrt(Sq(s[0] - ca) + Sq(R - s[1] - cy));
+                double a0 = Math.Atan2(R - s[1] - cy, s[0] - ca), a1 = Math.Atan2(R - s[3] - cy, s[2] - ca);
+                double d = ((a1 - a0) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - 2 * Math.PI;   // the arcs of the profile run with decreasing angle
+                for (int k = 0; k <= 32; k++) { double t = a0 + d * k / 32; pts.Add(new[] { ca + rad * Math.Cos(t), cy + rad * Math.Sin(t) }); }
+            }
+
+            double u = Math.Max(fo, 1e-4);
+            double aMin = -0.42 * u, aMax = 1.10 * u;
+            double yTop = -Math.Max(g, 0.35 * u) * 1.2 - 0.12 * u, yBot = Math.Max(t1 * 2.4, 0.30 * u);
+            const double mx = 8, my = 8;
+            double sc = Math.Min((area.Width - 2 * mx) / (aMax - aMin), (area.Height - 2 * my) / (yBot - yTop));
+            double ox = area.X + (area.Width - sc * (aMax - aMin)) / 2, oy = area.Y + (area.Height - sc * (yBot - yTop)) / 2;
+            Func<double, double, PointF> P = (a, y) => new PointF((float)(ox + (a - aMin) * sc), (float)(oy + (y - yTop) * sc));
+
+            var mat = new GraphicsPath();   // the material: collar left of the wall, shaft below the surface
+            mat.AddPolygon(new[] { P(aMin, yTop), P(0, yTop), P(0, 0), P(aMax, 0), P(aMax, yBot), P(aMin, yBot) });
+            var tool = new GraphicsPath();
+            tool.AddPolygon(pts.Select(q => P(q[0], q[1])).ToArray());
+
+            using (var rg = new Region(mat))
+            {
+                rg.Exclude(tool);
+                using (var hb = new HatchBrush(HatchStyle.WideUpwardDiagonal, Color.FromArgb(120, 150, 190), Color.FromArgb(222, 232, 246))) gr.FillRegion(hb, rg);
+            }
+            using (var pen = new Pen(Color.FromArgb(30, 50, 80), 1.6f))
+            {
+                gr.SetClip(tool, CombineMode.Exclude); gr.DrawPath(pen, mat); gr.ResetClip();   // the part's outline outside the groove
+                gr.SetClip(mat); gr.DrawPath(pen, tool); gr.ResetClip();                         // the groove's outline where it cuts the material
+            }
+            mat.Dispose(); tool.Dispose();
+
+            using (var dash = new Pen(Color.Gray, 1f) { DashStyle = DashStyle.Dash })
+            using (var thin = new Pen(Color.FromArgb(60, 60, 60), 1f))
+            using (var dim = new Pen(Color.FromArgb(40, 40, 40), 1f) { CustomStartCap = new AdjustableArrowCap(3, 4), CustomEndCap = new AdjustableArrowCap(3, 4) })
+            using (var lead = new Pen(Color.FromArgb(40, 40, 40), 1f) { CustomEndCap = new AdjustableArrowCap(3, 4) })
+            using (var it = new Font(Font, FontStyle.Italic))
+            {
+                gr.DrawLine(dash, P(0, 0), P(fo, 0));   // the shaft surface across the groove
+
+                // f: width at the surface
+                var f0 = P(0, -0.22 * u); var f1 = P(fo, -0.22 * u); var fs = P(fo, 0);
+                gr.DrawLine(dim, f0, f1);
+                gr.DrawLine(thin, fs.X, fs.Y - 2, f1.X, f1.Y - 4);
+                Lbl(gr, it, "f", (f0.X + f1.X) / 2, f0.Y - 12, false);
+
+                // t1: depth, at the middle of the floor
+                double aT = sa;
+                foreach (var s in segs) if (double.IsNaN(s[4]) && Math.Abs(s[1] - s[3]) < 1e-12 && Math.Abs(s[1] - (R - t1)) < 1e-9) aT = (s[0] + s[2]) / 2;
+                var t0 = P(aT, 0); var tb = P(aT, t1);
+                gr.DrawLine(dim, t0, tb);
+                Lbl(gr, it, "t1", t0.X + 3, (t0.Y + tb.Y) / 2 - 7, false);
+
+                // r: corner radius, leader from the arc centre to the arc
+                var c = P(sa, yc); var ar = P(sa - 0.7071 * r, yc + 0.7071 * r);
+                gr.DrawLine(thin, c.X - 2, c.Y, c.X + 2, c.Y); gr.DrawLine(thin, c.X, c.Y - 2, c.X, c.Y + 2);
+                gr.DrawLine(lead, c, ar);
+                Lbl(gr, it, "r", (c.X + ar.X) / 2 + 2, (c.Y + ar.Y) / 2 - 12, false);
+
+                // t2: recess into the wall (forms with a wall flank)
+                if (form != 'E')
+                {
+                    var l0 = P(-t2e - 0.16 * u, yc); var l1 = P(-t2e, yc); var r0 = P(0.16 * u, yc); var r1 = P(0, yc);
+                    gr.DrawLine(lead, l0, l1); gr.DrawLine(lead, r0, r1);
+                    gr.DrawLine(thin, l1.X, l1.Y - 6, l1.X, l1.Y + 6);
+                    Lbl(gr, it, "t2", l0.X - 14, l0.Y - 7, true);
+                }
+
+                // g: height of the wall flank on the shoulder
+                var g0 = P(-0.12 * u, 0); var g1 = P(-0.12 * u, -g);
+                gr.DrawLine(dash, P(-0.14 * u, 0), P(0, 0)); gr.DrawLine(thin, P(-0.14 * u, -g), P(0, -g));
+                gr.DrawLine(dim, g0, g1);
+                Lbl(gr, it, "g", g0.X - 12, (g0.Y + g1.Y) / 2 - 7, true);
+
+                // flank angles
+                var fl = segs[segs.Count - 3];   // the straight flank up to the shaft surface
+                var fm = P((fl[0] + fl[2]) / 2, R - (fl[1] + fl[3]) / 2);
+                Lbl(gr, Font, shaftDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", fm.X + 2, fm.Y - 14, false);
+                if (form != 'E')
+                {
+                    var wl = segs[0];            // the wall flank
+                    var wm = P((wl[0] + wl[2]) / 2, R - (wl[1] + wl[3]) / 2);
+                    Lbl(gr, Font, wallDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", wm.X + 3, wm.Y - 6, false);
+                }
+            }
+        }
+
+        static void Lbl(Graphics gr, Font font, string text, float x, float y, bool background)
+        {
+            var size = gr.MeasureString(text, font);
+            if (background) gr.FillRectangle(Brushes.White, x, y, size.Width - 3, size.Height - 2);
+            gr.DrawString(text, font, Brushes.Black, x, y);
+        }
+    }
+}
