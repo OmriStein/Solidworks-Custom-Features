@@ -228,8 +228,7 @@ namespace MfgChamfer
             using (var lead = new Pen(Color.FromArgb(40, 40, 40), 1f) { CustomEndCap = new AdjustableArrowCap(3, 4) })
             using (var it = new Font(Font, Font.Style | FontStyle.Italic))
             {
-                double zz = 0.12 * u;                              // schematic size of the allowances z1, z2
-                double a1 = fo + 0.32 * u, a2 = fo + 0.52 * u, a3 = fo + 0.72 * u, aEnd = fo + 0.82 * u;   // columns z1, t1, d1
+                double a2 = fo + 0.40 * u, aEnd = fo + 0.60 * u;   // column t1
                 double aT = sa;
                 foreach (var s in segs) if (double.IsNaN(s[4]) && Math.Abs(s[1] - s[3]) < 1e-12 && Math.Abs(s[1] - (R - t1)) < 1e-9) aT = (s[0] + s[2]) / 2;
 
@@ -241,20 +240,12 @@ namespace MfgChamfer
                 gr.DrawArc(dim, ap.X - ra, ap.Y - ra, 2 * ra, 2 * ra, (float)-shaftDeg, (float)shaftDeg);
                 RotLbl(gr, Font, shaftDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", ap.X + ra + 1, ap.Y + 2, gr);
 
-                // z1 (allowance above the surface), t1 (depth) and d1 (diameter), stacked on the right, arrows pointing in from outside
+                // t1 (depth) on the right, arrows pointing in from outside
                 float ah = (float)(0.12 * u * sc);
-                gr.DrawLine(thin, P(fo + zz / Math.Tan(al), -zz), P(a1 + 0.06 * u, -zz));
                 gr.DrawLine(thin, P(aT, t1), P(a2 + 0.06 * u, t1));
-                gr.DrawLine(dash, P(aEnd, 0), P(a3 + 0.06 * u, 0));
-                var z0 = P(a1, -zz); var z1p = P(a1, 0);
-                gr.DrawLine(lead, z0.X, z0.Y - ah, z0.X, z0.Y); gr.DrawLine(lead, z1p.X, z1p.Y + ah, z1p.X, z1p.Y);
-                RotLbl(gr, it, "z1", z1p.X - 14, z1p.Y + ah + 22, gr);
                 var q0 = P(a2, 0); var q1 = P(a2, t1);
                 gr.DrawLine(lead, q0.X, q0.Y - ah, q0.X, q0.Y); gr.DrawLine(lead, q1.X, q1.Y + ah, q1.X, q1.Y);
                 RotLbl(gr, it, "t1", q1.X - 14, q1.Y + ah + 22, gr);
-                var d0 = P(a3, 0); var d1p = P(a3, t1 + 0.55 * u);
-                gr.DrawLine(lead, d1p, d0);
-                RotLbl(gr, it, "d1", d1p.X - 14, d1p.Y - 2, gr);
 
                 // r: leader from inside the groove, arrowhead on the arc
                 var c = P(sa, yc); var ar = P(sa - 0.7071 * r, yc + 0.7071 * r);
@@ -262,7 +253,7 @@ namespace MfgChamfer
                 gr.DrawLine(lead, c, ar);
                 var rs = gr.MeasureString("r", it); Lbl(gr, it, "r", (c.X + ar.X) / 2 - rs.Width + 2, (c.Y + ar.Y) / 2 - rs.Height + 3, false);
 
-                // f (and t2) above the flank top, z2 above that
+                // f (and t2) above the flank top
                 double yf = -(Math.Max(gg, 0.35 * u) + 0.28 * u), yz2 = yf - 0.30 * u;
                 gr.DrawLine(thin, P(0, yf - 0.04 * u), P(0, form == 'E' ? yc : -gg));
                 gr.DrawLine(thin, P(fo, yf - 0.04 * u), P(fo, 0));
@@ -277,15 +268,10 @@ namespace MfgChamfer
                     gr.DrawLine(lead, l0, l1);
                     Lbl(gr, it, "t2", l0.X - 20, l0.Y - 8, true);
 
-                    // z2: allowance on the wall, where the wall flank carried up reaches its level
+                    
                     double xz = (-gg - yz2) * Math.Tan(th);
                     var ep = P(0, -gg);
-                    gr.DrawLine(thin, ep, P(xz, yz2 - 0.04 * u));
-                    gr.DrawLine(thin, P(xz, yz2 - 0.04 * u), P(xz, yz2 + 0.04 * u));
-                    var zl0 = P(-0.22 * u, yz2); var zl1 = P(0, yz2); var zr0 = P(xz + 0.22 * u, yz2); var zr1 = P(xz, yz2);
-                    gr.DrawLine(lead, zl0, zl1); gr.DrawLine(lead, zr0, zr1);
-                    Lbl(gr, it, "z2", zr0.X + 2, zr0.Y - 8, false);
-
+                    gr.DrawLine(thin, ep, P(xz, yz2));   // the wall flank carried up (reference for the included angle)
                     // g: from the flank top down to the floor, outside on the left
                     double ag = -0.45 * u;
                     gr.DrawLine(thin, ep, P(ag - 0.04 * u, -gg));
