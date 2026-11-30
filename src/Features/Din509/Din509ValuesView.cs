@@ -244,9 +244,12 @@ namespace MfgChamfer
                 Lbl(gr, Font, shaftDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", ap.X - 0.85f * ra - 10, ap.Y - 17, false);
                 if (form != 'E')
                 {
-                    var wl = segs[0];            // the wall flank
-                    var wm = P((wl[0] + wl[2]) / 2, R - (wl[1] + wl[3]) / 2);
-                    Lbl(gr, Font, wallDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", wm.X + 3, wm.Y - 6, false);
+                    // wall flank angle, same way: the wall plane carried down (dashed) from where the flank leaves it, an arc, the value beside it
+                    var ep = P(0, -g);
+                    float rw = (float)(0.30 * u * sc);
+                    gr.DrawLine(dash, ep.X, ep.Y, ep.X, ep.Y + rw * 1.25f);
+                    gr.DrawArc(thin, ep.X - rw, ep.Y - rw, 2 * rw, 2 * rw, 90f, (float)wallDeg);
+                    Lbl(gr, Font, wallDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", ep.X + 5, ep.Y - 4, false);
                 }
             }
         }
