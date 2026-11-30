@@ -129,6 +129,24 @@ namespace MfgChamfer
 
         static double Sq(double x) { return x * x; }
 
+        static double[] common;
+        static void Common(out double u, out double g, out double t1)
+        {
+            if (common == null)
+            {
+                double mu = 0, mg = 0, mt = 0;
+                foreach (char c in "EFGH")
+                {
+                    var pr = Din509Params.From(Din509Table.For(c, 40)[0]);
+                    double fo; Din509Table.Profile(c, 0.01, pr.R, pr.T1, pr.T2, pr.F, false, out fo);
+                    mu = Math.Max(mu, fo); mt = Math.Max(mt, pr.T1);
+                    mg = Math.Max(mg, -Din509Table.WallDepth(c, pr.R, pr.T1, pr.T2));
+                }
+                common = new[] { mu, mg, mt };
+            }
+            u = common[0]; g = common[1]; t1 = common[2];
+        }
+
         // The cut profile in (a, y): a along the shaft from the shoulder wall, y = depth below the surface (down)
         void Draw(Graphics gr, RectangleF area)
         {
@@ -160,9 +178,11 @@ namespace MfgChamfer
             List<double[]> fill = null;   // material that closes the corner between the wall and the arc above the surface (E, and H when its arc meets the wall there)
             try { fill = Din509Table.Fill(form, R, r, t1, t2, false); } catch (Exception) { }
 
-            double u = Math.Max(fo, 1e-4);
+            double cu, cg, ct;
+            Common(out cu, out cg, out ct);   // one scale for all forms: the largest extent of E..H at d=40
+            double u = Math.Max(cu, 1e-4);
             double aMin = -0.58 * u, aMax = 1.10 * u;
-            double yTop = -Math.Max(g, 0.35 * u) * 1.2 - 0.12 * u, yBot = Math.Max(t1 * 2.4, 0.30 * u);
+            double yTop = -Math.Max(cg, 0.35 * u) * 1.2 - 0.12 * u, yBot = Math.Max(ct * 2.4, 0.30 * u);
             const double mx = 8, my = 8;
             double sc = Math.Min((area.Width - 2 * mx) / (aMax - aMin), (area.Height - 2 * my) / (yBot - yTop));
             double ox = area.X + (area.Width - sc * (aMax - aMin)) / 2, oy = area.Y + (area.Height - sc * (yBot - yTop)) / 2;
