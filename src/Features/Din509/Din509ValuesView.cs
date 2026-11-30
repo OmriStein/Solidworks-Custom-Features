@@ -290,7 +290,9 @@ namespace MfgChamfer
                         gr.DrawLine(thin, P(0, yc), P(0, yb8 + 0.06 * u));
                         gr.DrawLine(thin, ep, new PointF(ep.X - (float)Math.Sin(th) * (rw + 0.06f * (float)(u * sc)), ep.Y + (float)Math.Cos(th) * (rw + 0.06f * (float)(u * sc))));
                         gr.DrawArc(dim, ep.X - rw, ep.Y - rw, 2 * rw, 2 * rw, 90f, (float)wallDeg);
-                        Lbl(gr, Font, wallDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", ep.X - (rw - 22) * (float)Math.Sin(th / 2) - 9, ep.Y + (rw - 22) * (float)Math.Cos(th / 2) - 8, true);   // inside the angle
+                        var wv = wallDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°"; var wsz = gr.MeasureString(wv, Font);
+                        float rq = rw - wsz.Height * 0.8f;
+                        Lbl(gr, Font, wv, ep.X - rq * (float)Math.Sin(th / 2) - wsz.Width / 2 + 1, ep.Y + rq * (float)Math.Cos(th / 2) - wsz.Height / 2, true);   // just above the arrows
                     }
                     else
                     {
