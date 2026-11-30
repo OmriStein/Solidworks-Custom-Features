@@ -303,7 +303,7 @@ namespace MfgChamfer
                         float inc = (float)(90 - wallDeg - shaftDeg);
                         gr.DrawArc(dim, V.X - rv, V.Y - rv, 2 * rv, 2 * rv, -(90f - (float)wallDeg), inc);
                         double mid = -(90 - wallDeg - inc / 2) * Math.PI / 180 + 0.0;
-                        double ma = (-(90 - wallDeg) + inc * 0.7) * Math.PI / 180;   // on the arc, below the f dimension line
+                        double ma = (-(90 - wallDeg) + inc / 2) * Math.PI / 180;   // middle of the arc
                         var iv = inc.ToString("0.#", CultureInfo.InvariantCulture) + "°"; var isz = gr.MeasureString(iv, Font);
                         Lbl(gr, Font, iv, V.X + rv * (float)Math.Cos(ma) - isz.Width / 2 + 1, V.Y + rv * (float)Math.Sin(ma) - isz.Height / 2, true);   // centred on the arc
                     }
