@@ -73,12 +73,14 @@ namespace MfgChamfer
 
         // Yellow preview strokes on the new faces of the cut result: their outline (each edge once), and across every face that lies between two
         // circles about the shaft axis, strokes joining them (the face's hatch).
-        public static List<IBody2> Strokes(IModeler m, IEdge edge, IBody2 result, List<IFace2> origFaces)
+        public static List<IBody2> Strokes(IModeler m, IEdge edge, IBody2 result, List<IFace2> origFaces, Din509Params prm)
         {
             double[] o, ax, rd; double R; bool bore;
             Frame(edge, out o, out ax, out rd, out R, out bore);
             var u = Cross(ax, rd);
             Func<double, double, double, double[]> P = (a, r, ang) => Add(Add(o, Scale(ax, a)), Scale(Add(Scale(rd, Math.Cos(ang)), Scale(u, Math.Sin(ang))), r));
+            double fOut;
+            var prof = Din509Table.Profile(prm.FormChar, R, prm.R, prm.T1, prm.T2, prm.F, bore, out fOut);
             var res = new List<IBody2>();
             Action<double[], double[]> line = (p0, p1) =>
             {
@@ -104,21 +106,28 @@ namespace MfgChamfer
                     if (!rings.Any(q => Math.Abs(q[0] - a) < 1e-7 && Math.Abs(q[1] - cp[6]) < 1e-7)) rings.Add(new[] { a, cp[6] });
                 }
                 if (rings.Count != 2) continue;
-                var sf = (ISurface)f.GetSurface();
-                double[] tp = sf.IsTorus() ? sf.TorusParams as double[] : null;   // a corner radius: the strokes follow its curve, not a chord
+                // a corner radius: the strokes across it are the profile's own arc (round), found as the arc whose ends are the two rings
+                double[] arcSeg = null;
+                foreach (var s in prof)
+                {
+                    if (double.IsNaN(s[4])) continue;
+                    bool fwd = Math.Abs(s[0] - rings[0][0]) < 1e-6 && Math.Abs(s[1] - rings[0][1]) < 1e-6 && Math.Abs(s[2] - rings[1][0]) < 1e-6 && Math.Abs(s[3] - rings[1][1]) < 1e-6;
+                    bool bwd = Math.Abs(s[2] - rings[0][0]) < 1e-6 && Math.Abs(s[3] - rings[0][1]) < 1e-6 && Math.Abs(s[0] - rings[1][0]) < 1e-6 && Math.Abs(s[1] - rings[1][1]) < 1e-6;
+                    if (fwd || bwd) { arcSeg = s; break; }
+                }
                 for (int k = 0; k < 16; k++)
                 {
                     double ang = k * 2 * Math.PI / 16;
                     var p0 = P(rings[0][0], rings[0][1], ang); var p1 = P(rings[1][0], rings[1][1], ang);
-                    if (tp != null && tp.Length >= 8)
+                    if (arcSeg != null)
                     {
                         try
                         {
-                            var tc = new[] { tp[0], tp[1], tp[2] }; var tax = Norm(new[] { tp[3], tp[4], tp[5] });
-                            var rv = Sub(Sub(p0, tc), Scale(tax, Dot(Sub(p0, tc), tax)));
-                            var cen = Add(tc, Scale(Norm(rv), tp[6]));
-                            var nrm = Norm(Cross(Sub(p0, cen), Sub(p1, cen)));
-                            var arc = ((ICurve)m.CreateArc(cen, nrm, tp[7], p0, p1)).CreateTrimmedCurve2(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]);
+                            var qa = P(arcSeg[0], arcSeg[1], ang); var qb = P(arcSeg[2], arcSeg[3], ang); var cen = P(arcSeg[4], arcSeg[5], ang);
+                            double cr = (arcSeg[0] - arcSeg[4]) * (arcSeg[3] - arcSeg[5]) - (arcSeg[1] - arcSeg[5]) * (arcSeg[2] - arcSeg[4]);   // sense of the arc in the (a, r) plane
+                            var rdA = Add(Scale(rd, Math.Cos(ang)), Scale(u, Math.Sin(ang)));
+                            var nrm = Cross(ax, rdA); if (cr < 0) nrm = Scale(nrm, -1);
+                            var arc = ((ICurve)m.CreateArc(cen, nrm, Dist(cen, qa), qa, qb)).CreateTrimmedCurve2(qa[0], qa[1], qa[2], qb[0], qb[1], qb[2]);
                             var aw = arc == null ? null : m.CreateWireBody(new[] { arc }, (int)swCreateWireBodyOptions_e.swCreateWireBodyByDefault) as IBody2;
                             if (aw != null) { res.Add(aw); continue; }
                         }

@@ -258,7 +258,7 @@ namespace MfgChamfer
                     pristine = (IBody2)orig.Copy();
                     var origFaces = ((object[])pristine.GetFaces()).Cast<IFace2>().ToList();
                     var result = Din509Engine.Cut(modeler, (IBody2)orig.Copy(), edge, np);
-                    var strokes = Din509Engine.Strokes(modeler, edge, result, origFaces);
+                    var strokes = Din509Engine.Strokes(modeler, edge, result, origFaces, np);
                     foreach (var w in strokes)
                     {
                         w.Display3(model, 0x00FFFF, (int)swTempBodySelectOptions_e.swTempBodySelectOptionNone);   // COLORREF (BGR): yellow
