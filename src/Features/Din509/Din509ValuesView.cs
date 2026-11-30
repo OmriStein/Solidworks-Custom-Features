@@ -143,15 +143,22 @@ namespace MfgChamfer
             }
             double t2e = form == 'E' ? 0 : t2, sa = r - t2e, yc = t1 - r;
 
-            var pts = new List<double[]>();   // the closed tool outline, arcs sampled
-            foreach (var s in segs)
+            Func<List<double[]>, List<double[]>> sample = sg =>   // a closed profile as points, arcs sampled
             {
-                if (double.IsNaN(s[4])) { pts.Add(new[] { s[0], R - s[1] }); pts.Add(new[] { s[2], R - s[3] }); continue; }
-                double ca = s[4], cy = R - s[5], rad = Math.Sqrt(Sq(s[0] - ca) + Sq(R - s[1] - cy));
-                double a0 = Math.Atan2(R - s[1] - cy, s[0] - ca), a1 = Math.Atan2(R - s[3] - cy, s[2] - ca);
-                double d = ((a1 - a0) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - 2 * Math.PI;   // the arcs of the profile run with decreasing angle
-                for (int k = 0; k <= 32; k++) { double t = a0 + d * k / 32; pts.Add(new[] { ca + rad * Math.Cos(t), cy + rad * Math.Sin(t) }); }
-            }
+                var o = new List<double[]>();
+                foreach (var s in sg)
+                {
+                    if (double.IsNaN(s[4])) { o.Add(new[] { s[0], R - s[1] }); o.Add(new[] { s[2], R - s[3] }); continue; }
+                    double ca = s[4], cy = R - s[5], rad = Math.Sqrt(Sq(s[0] - ca) + Sq(R - s[1] - cy));
+                    double a0 = Math.Atan2(R - s[1] - cy, s[0] - ca), a1 = Math.Atan2(R - s[3] - cy, s[2] - ca);
+                    double d = ((a1 - a0) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - 2 * Math.PI;   // the arcs of the profile run with decreasing angle
+                    for (int k = 0; k <= 32; k++) { double tt = a0 + d * k / 32; o.Add(new[] { ca + rad * Math.Cos(tt), cy + rad * Math.Sin(tt) }); }
+                }
+                return o;
+            };
+            var pts = sample(segs);   // the closed tool outline
+            List<double[]> fill = null;   // material that closes the corner between the wall and the arc above the surface (E, and H when its arc meets the wall there)
+            try { fill = Din509Table.Fill(form, R, r, t1, t2, false); } catch (Exception) { }
 
             double u = Math.Max(fo, 1e-4);
             double aMin = -0.42 * u, aMax = 1.10 * u;
@@ -166,17 +173,24 @@ namespace MfgChamfer
             var tool = new GraphicsPath();
             tool.AddPolygon(pts.Select(q => P(q[0], q[1])).ToArray());
 
+            var fillPath = new GraphicsPath();
+            if (fill != null) fillPath.AddPolygon(sample(fill).Select(q => P(q[0], q[1])).ToArray());
             using (var rg = new Region(mat))
             {
                 rg.Exclude(tool);
+                if (fill != null) rg.Union(fillPath);
                 using (var hb = new HatchBrush(HatchStyle.WideUpwardDiagonal, Color.FromArgb(120, 150, 190), Color.FromArgb(222, 232, 246))) gr.FillRegion(hb, rg);
             }
             using (var pen = new Pen(Color.FromArgb(30, 50, 80), 1.6f))
             {
-                gr.SetClip(tool, CombineMode.Exclude); gr.DrawPath(pen, mat); gr.ResetClip();   // the part's outline outside the groove
-                gr.SetClip(mat); gr.DrawPath(pen, tool); gr.ResetClip();                         // the groove's outline where it cuts the material
+                gr.SetClip(tool, CombineMode.Exclude);
+                if (fill != null) gr.SetClip(fillPath, CombineMode.Exclude);
+                gr.DrawPath(pen, mat); gr.ResetClip();                                           // the part's outline outside the groove
+                gr.SetClip(mat);
+                if (fill != null) gr.SetClip(fillPath, CombineMode.Union);
+                gr.DrawPath(pen, tool); gr.ResetClip();                                          // the groove's outline where it cuts the material (and the corner fill)
             }
-            mat.Dispose(); tool.Dispose();
+            mat.Dispose(); tool.Dispose(); fillPath.Dispose();
 
             using (var dash = new Pen(Color.Gray, 1f) { DashStyle = DashStyle.Dash })
             using (var thin = new Pen(Color.FromArgb(60, 60, 60), 1f))
