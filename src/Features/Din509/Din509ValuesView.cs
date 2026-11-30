@@ -181,15 +181,15 @@ namespace MfgChamfer
             double cu, cg, ct;
             Common(out cu, out cg, out ct);   // one scale for all forms: the largest extent of E..H at d=40
             double u = Math.Max(cu, 1e-4);
-            double aMin = -0.58 * u, aMax = 1.10 * u;
-            double yTop = -Math.Max(cg, 0.35 * u) * 1.2 - 0.12 * u, yBot = Math.Max(ct * 2.4, 0.30 * u);
+            double aMat = -0.55 * u, aMin = -1.0 * u, aMax = 1.50 * u;   // the collar ends at aMat; the frame leaves room for the dimensions outside, as in the standard
+            double yTop = -Math.Max(cg, 0.35 * u) * 1.2 - 0.12 * u, yBot = ct + 0.40 * u;
             const double mx = 8, my = 8;
             double sc = Math.Min((area.Width - 2 * mx) / (aMax - aMin), (area.Height - 2 * my) / (yBot - yTop));
             double ox = area.X + (area.Width - sc * (aMax - aMin)) / 2, oy = area.Y + (area.Height - sc * (yBot - yTop)) / 2;
             Func<double, double, PointF> P = (a, y) => new PointF((float)(ox + (a - aMin) * sc), (float)(oy + (y - yTop) * sc));
 
             var mat = new GraphicsPath();   // the material: collar left of the wall, shaft below the surface
-            mat.AddPolygon(new[] { P(aMin, yTop), P(0, yTop), P(0, 0), P(aMax, 0), P(aMax, yBot), P(aMin, yBot) });
+            mat.AddPolygon(new[] { P(aMat, yTop), P(0, yTop), P(0, 0), P(aMax, 0), P(aMax, yBot), P(aMat, yBot) });
             var tool = new GraphicsPath();
             tool.AddPolygon(pts.Select(q => P(q[0], q[1])).ToArray());
 
@@ -230,9 +230,13 @@ namespace MfgChamfer
                 // t1: depth, at the middle of the floor
                 double aT = sa;
                 foreach (var s in segs) if (double.IsNaN(s[4]) && Math.Abs(s[1] - s[3]) < 1e-12 && Math.Abs(s[1] - (R - t1)) < 1e-9) aT = (s[0] + s[2]) / 2;
-                var t0 = P(aT, 0); var tb = P(aT, t1);
-                gr.DrawLine(dim, t0, tb);
-                Lbl(gr, it, "t1", t0.X + 3, (t0.Y + tb.Y) / 2 - 7, false);
+                // t1 outside on the right, as in the standard: extension lines carried out, arrows pointing in from outside
+                double at1 = 1.32 * u;
+                gr.DrawLine(dash, P(fo, 0), P(at1 + 0.04 * u, 0));
+                gr.DrawLine(thin, P(aT, t1), P(at1 + 0.04 * u, t1));
+                gr.DrawLine(lead, P(at1, -0.22 * u), P(at1, 0)); gr.DrawLine(lead, P(at1, t1 + 0.22 * u), P(at1, t1));
+                var tl = P(at1, t1 + 0.22 * u);
+                Lbl(gr, it, "t1", tl.X + 3, tl.Y - 6, false);
 
                 // r: corner radius, leader from the arc centre to the arc
                 var c = P(sa, yc); var ar = P(sa - 0.7071 * r, yc + 0.7071 * r);
@@ -240,20 +244,24 @@ namespace MfgChamfer
                 gr.DrawLine(lead, c, ar);
                 var rs = gr.MeasureString("r", it); Lbl(gr, it, "r", (c.X + ar.X) / 2 - rs.Width + 2, (c.Y + ar.Y) / 2 - rs.Height + 3, false);   // above the leader line
 
-                // t2: recess into the wall (forms with a wall flank)
+                // t2: recess into the wall, above the top of the flank, arrows pointing in from outside
+                double yt2 = -g - 0.14 * u;
                 if (form != 'E')
                 {
-                    var l0 = P(-t2e - 0.12 * u, yc); var l1 = P(-t2e, yc); var r0 = P(0.16 * u, yc); var r1 = P(0, yc);
+                    gr.DrawLine(thin, P(-t2e, yc), P(-t2e, yt2 - 0.04 * u));
+                    gr.DrawLine(thin, P(0, -g), P(0, yt2 - 0.04 * u));
+                    var l0 = P(-t2e - 0.16 * u, yt2); var l1 = P(-t2e, yt2); var r0 = P(0.16 * u, yt2); var r1 = P(0, yt2);
                     gr.DrawLine(lead, l0, l1); gr.DrawLine(lead, r0, r1);
-                    gr.DrawLine(thin, l1.X, l1.Y - 6, l1.X, l1.Y + 6);
-                    Lbl(gr, it, "t2", l0.X - 14, l0.Y - 7, true);
+                    Lbl(gr, it, "t2", l0.X - 22, l0.Y - 8, false);
                 }
 
-                // g: height of the wall flank on the shoulder
-                var g0 = P(-0.42 * u, 0); var g1 = P(-0.42 * u, -g);   // left of the t2 arrow
-                gr.DrawLine(dash, P(-0.44 * u, 0), P(0, 0)); gr.DrawLine(thin, P(-0.44 * u, -g), P(0, -g));
+                // g: height of the wall flank, outside the collar on the left
+                double ag = -0.80 * u;
+                var g0 = P(ag, 0); var g1 = P(ag, -g);
+                gr.DrawLine(dash, P(aMat - 0.02 * u, 0), P(0, 0)); gr.DrawLine(thin, P(aMat - 0.02 * u, -g), P(0, -g));
+                gr.DrawLine(dash, P(ag - 0.02 * u, 0), P(aMat, 0));
                 gr.DrawLine(dim, g0, g1);
-                Lbl(gr, it, "g", g0.X - 12, (g0.Y + g1.Y) / 2 - 7, true);
+                Lbl(gr, it, "g", g0.X - 14, (g0.Y + g1.Y) / 2 - 8, false);
 
                 // flank angles
                 // shaft flank angle, as in the standard: the dashed shaft surface carried past the flank's end, an arc between it and the flank, the value above
@@ -261,7 +269,7 @@ namespace MfgChamfer
                 float ra = (float)(0.30 * u * sc);
                 gr.DrawLine(dash, ap.X, ap.Y, P(fo + 0.18 * u, 0).X, ap.Y);
                 gr.DrawArc(thin, ap.X - ra, ap.Y - ra, 2 * ra, 2 * ra, (float)(180 - shaftDeg), (float)shaftDeg);
-                Lbl(gr, Font, shaftDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", ap.X - 0.85f * ra - 10, ap.Y - 17, false);
+                Lbl(gr, Font, shaftDeg.ToString("0.#", CultureInfo.InvariantCulture) + "°", P(fo + 0.18 * u, 0).X + 3, ap.Y - 17, false);
                 if (form != 'E')
                 {
                     // wall flank angle, same way: the wall plane carried down (dashed) from where the flank leaves it, an arc, the value beside it
