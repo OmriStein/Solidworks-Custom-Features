@@ -44,7 +44,7 @@ namespace MfgChamfer
         }
 
         static List<IBody2> CircleTools(IEdge edge, ChamferParams p, IModeler modeler, IMathUtility math,
-                                        double[] expected, List<double[][]> lines = null, BlendInfo blend = null, bool flip = false)
+                                        double[] expected, List<double[][]> lines = null, BlendInfo blend = null, bool flip = false, EdgeCut cut = null)
         {
             if (blend != null && blend.Axis != null && !blend.Perp) flip = false;   // blended: the mill comes from the shared face
             var cp = (double[])((ICurve)edge.GetCurve()).CircleParams;   // centre xyz, axis xyz, radius
@@ -145,6 +145,13 @@ namespace MfgChamfer
             var outD = new double[2][];
             Func<double, double[]> bAt = a => Add(Add(c, Scale(up, zB)), Add(Scale(rq, rhoB * Math.Cos(a)), Scale(yq, rhoB * Math.Sin(a))));   // mill tip at arc angle a
             double rhoT = rhoB - s * tip / Math.Tan(beta);      // with a tip offset the apex slides along the extended chamfer line: away from the wall, into the air
+            if (cut != null)   // for the dimensions, at the arc's middle; reversed: Size lies on the cylinder / cone
+            {
+                var uS = flip ? uQ : uP; var uO = flip ? uP : uQ;
+                cut.O = qm; cut.A = Add(qm, Scale(uS, flip ? d2 : d1)); cut.B = Add(qm, Scale(uO, flip ? d1 : d2)); cut.NF = flip ? nQ : nP;
+                cut.Up = up; cut.Apex = Add(Add(c, Scale(up, zB - tip)), Scale(rqm, rhoT)); cut.Depth = hB + tip;
+                cut.W = ends[0]; cut.T = yq;   // replaced below by the first wall the arc stops at
+            }
             Func<double, double[]> bTip = a => Add(Add(c, Scale(up, zB - tip)), Add(Scale(rq, rhoT * Math.Cos(a)), Scale(yq, rhoT * Math.Sin(a))));
             if (Dist(ends[0], ends[1]) > 1e-9)                  // an arc: keep only its sector
             {
@@ -220,6 +227,7 @@ namespace MfgChamfer
                     if (u0 < 0) throw new Exception(string.Format(CultureInfo.InvariantCulture, "arc too short for a {0:0.###} mm tool between walls", p.ToolDia * 1000));
                     if (k == 0) st0 = u0; else st1 = u0;
                     blk[k] = true; outD[k] = od;
+                    if (cut != null && !cut.Wall) { cut.W = vtx; cut.T = Scale(Cross(up, rv), k == 0 ? dir : -dir); cut.Wall = true; }   // clearance dimension: from this wall into the arc
                 }
                 if (st0 + st1 > span - 1e-4)
                     throw new Exception(string.Format(CultureInfo.InvariantCulture, "arc too short for a {0:0.###} mm tool between walls", p.ToolDia * 1000));

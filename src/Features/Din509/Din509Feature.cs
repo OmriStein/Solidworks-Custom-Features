@@ -81,7 +81,7 @@ namespace MfgChamfer
             sd.Mark = 1;
             ((IEntity)edge).Select4(true, sd);
             var f = model.FeatureManager.InsertMacroFeature3(Title, Din509Engine.ProgIdName, null,
-                Din509Params.Names, Din509Params.Types, p.Values(), null, null,
+                Din509Params.Names, Din509Params.Types, p.Values(), Din509Params.DimTypes, p.DimValues(),
                 new[] { new DispatchWrapper(body) }, FeatureBase.Icons("din509"), (int)swMacroFeatureOptions_e.swMacroFeatureByDefault);
             model.ClearSelection2(true);
             if (f == null) sw.SendMsgToUser2(Title + ": the feature could not be created.", (int)swMessageBoxIcon_e.swMbStop, (int)swMessageBoxBtn_e.swMbOk);

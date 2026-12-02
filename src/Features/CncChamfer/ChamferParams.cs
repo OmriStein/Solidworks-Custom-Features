@@ -55,7 +55,7 @@ namespace MfgChamfer
         }
 
         // Replaces the whole parameter set (also upgrades features made with older versions)
-        public void Write(IMacroFeatureData d) { ParamIO.Write(d, Names, Types, Values()); }
+        public void Write(IMacroFeatureData d) { ParamIO.Write(d, Names, Types, Values()); ParamIO.WithDims(d, 2, dm => { var v = (double[])DimValues(); for (int i = 0; i < dm.Length; i++) dm[i].SystemValue = v[i]; }); }
 
         public static ChamferParams Read(IMacroFeatureData d)
         {
@@ -73,8 +73,20 @@ namespace MfgChamfer
             string tg; d.GetStringByName("Tangent", out tg); p.Tangent = tg == "1";
             d.GetDoubleByName("Angle", out v); if (v > 0.01 && v < 1.56) p.Angle = v;
             v = 0; d.GetDoubleByName("TipOffset", out v); if (v > 0) p.TipOffset = v;   // missing (older features) = 0   // missing (older features) = 45 deg
+            ParamIO.WithDims(d, 2, dm =>
+            {
+                if (dm[0].SystemValue > 0) p.Size = dm[0].SystemValue;
+                if (dm[1].SystemValue > 0.01 && dm[1].SystemValue < 1.56) p.Angle = dm[1].SystemValue;
+                if (dm.Length < 5) return;
+                if (dm[2].SystemValue > 0) p.ToolDia = dm[2].SystemValue;
+                if (dm[3].SystemValue >= 0) p.TipOffset = dm[3].SystemValue;
+                if (dm[4].SystemValue >= 0) p.Clearance = dm[4].SystemValue;
+            });   // a double-click edit lands in the dimensions
             return p;
         }
+
+        public static object DimTypes { get { var L = (int)swDimensionType_e.swLinearDimension; return new[] { L, (int)swDimensionType_e.swAngularDimension, L, L, L }; } }
+        public object DimValues() { return new[] { Size, Angle, ToolDia, TipOffset, Clearance }; }
 
         public ChamferParams Clone() { return (ChamferParams)MemberwiseClone(); }
 

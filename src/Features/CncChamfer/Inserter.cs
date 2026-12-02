@@ -29,7 +29,7 @@ namespace MfgChamfer
             sd.Mark = 1;
             foreach (var e in edges) ((IEntity)e).Select4(true, sd);
             var f = model.FeatureManager.InsertMacroFeature3("CNC Chamfer", MacroFeature.ProgIdName, null,
-                ChamferParams.Names, ChamferParams.Types, p.Values(), null, null,
+                ChamferParams.Names, ChamferParams.Types, p.Values(), ChamferParams.DimTypes, p.DimValues(),
                 new[] { new DispatchWrapper(body) }, FeatureBase.Icons("feat"), (int)swMacroFeatureOptions_e.swMacroFeatureByDefault);
             model.ClearSelection2(true);
             if (f == null)

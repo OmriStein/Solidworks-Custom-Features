@@ -34,7 +34,11 @@ namespace MfgChamfer
             var pristineBody = (IBody2)src.Copy();   // kept alive until the end: its faces are compared with the new ones
             var pristine = ((object[])pristineBody.GetFaces()).Cast<IFace2>().ToList();
 
+            double[] o, ax, rd; double R; bool bore;
+            Frame(edge, out o, out ax, out rd, out R, out bore);   // before the cut: the edge belongs to the body being cut
             var work = Cut((IModeler)sw.GetModeler(), src, edge, p);
+            var math = (IMathUtility)sw.GetMathUtility();
+            ParamIO.WithDims(data, 4, dm => PlaceDims(dm, p, o, ax, rd, R, bore, math));
 
             object faces, edgesNeed;
             data.GetEntitiesNeedUserId(work, out faces, out edgesNeed);
@@ -138,6 +142,40 @@ namespace MfgChamfer
             }
             return res;
         }
+        // The dimensions on the profile, in the half-plane through the axis and model +Y (a = along the shaft from the wall, y = depth
+        // below the shaft surface, as in Din509Table.Profile). One that does not apply gets coincident points: SOLIDWORKS then does not draw it.
+        static void PlaceDims(IDimension[] dm, Din509Params p, double[] o, double[] ax, double[] rd, double R, bool bore, IMathUtility math)
+        {
+            try
+            {
+                var up0 = Math.Abs(ax[1]) < 0.9 ? new[] { 0.0, 1, 0 } : new[] { 0.0, 0, 1 };   // the half-plane towards model +Y (+Z for a shaft along Y): seen face-on from the front, not edge-on
+                rd = Norm(Sub(up0, Scale(ax, Dot(up0, ax))));
+                Func<double, double, MathPoint> P = (a, y) => (MathPoint)math.CreatePoint(Add(Add(o, Scale(ax, a)), Scale(rd, bore ? R + y : R - y)));
+                Func<double[], MathVector> V = v => (MathVector)math.CreateVector(v);
+                char form = p.FormChar;
+                double rr = p.R, t1 = p.T1, t2 = form == 'E' ? 0 : p.T2, yc = t1 - rr, sa = rr - t2, c45 = Math.Sqrt(0.5);
+                var up = bore ? Scale(rd, -1) : rd;                      // out of the material, away from the axis side of the groove
+                // R: to the corner arc, 45 deg between the wall side and the floor
+                dm[0].DimensionLineDirection = V(Norm(Add(Scale(ax, -c45), Scale(up, -c45))));   // radial: both directions in the profile plane (a normal here pushes the dimension out of it)
+                dm[0].ExtensionLineDirection = V(Norm(Add(Scale(ax, c45), Scale(up, -c45))));
+                dm[0].ReferencePoints = new[] { P(sa, yc), P(sa - rr * c45, yc + rr * c45), P(sa - rr * c45, yc + rr * c45) };   // centre, then the arc point the leader attaches to (SOLIDWORKS uses the third)
+                // t1: shaft surface down to the groove floor, at the corner arc's centre line
+                dm[1].DimensionLineDirection = V(Scale(up, -1));
+                dm[1].ExtensionLineDirection = V(ax);
+                dm[1].ReferencePoints = new[] { P(sa, 0), P(sa, t1), P(sa, 0) };
+                // t2: wall plane into the wall, to the arc's deepest point (E: none)
+                dm[2].DimensionLineDirection = V(Scale(ax, -1));
+                dm[2].ExtensionLineDirection = V(up);
+                dm[2].ReferencePoints = new[] { P(0, yc), P(t2 > 0 ? -t2 : 0, yc), P(0, yc) };
+                // f: width at the shaft surface, from the wall (G H: follows from the others, not edited)
+                bool hasF = form == 'E' || form == 'F';
+                dm[3].DimensionLineDirection = V(ax);
+                dm[3].ExtensionLineDirection = V(up);
+                dm[3].ReferencePoints = new[] { P(0, 0), P(hasF ? p.F : 0, 0), P(0, 0) };
+            }
+            catch (Exception e) { Log("Din509 PlaceDims: " + e); }
+        }
+
         public static IEdge SelectedEdge(IMacroFeatureData data)
         {
             object objs, types, marks, views, comps;

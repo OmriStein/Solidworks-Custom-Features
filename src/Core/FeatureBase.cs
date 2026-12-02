@@ -50,6 +50,7 @@ namespace MfgChamfer
         {
             try { return Build((ISldWorks)app, (IFeature)feature); }
             catch (Exception e) { Log(e.ToString()); return Title + ": " + e.Message; }
+            finally { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); GC.WaitForPendingFinalizers(); }   // API guide: release COM wrappers (dimensions) before SOLIDWORKS continues, or it can crash
         }
 
         public object Security(object app, object modelDoc, object feature)

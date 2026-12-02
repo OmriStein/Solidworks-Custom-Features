@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -84,8 +84,43 @@ namespace MfgChamfer
             foreach (var f in fresh) if (!need.Any(n => n.IsSame(f))) data.SetFaceUserId((Face2)f, id++, 0);
             id = 0;
             foreach (var e in (edgesNeed as object[]) ?? new object[0]) data.SetEdgeUserId((Edge)e, id++, 0);
+            var g = plans.FirstOrDefault(c => c.O != null);   // shortcut: circular edges carry no triangle, so a feature of only arcs leaves its dimensions unplaced
+            if (g != null) ParamIO.WithDims(data, 2, dm => PlaceDims(dm, g, math));
             GC.KeepAlive(pristineBody);
             return work;
+        }
+
+        // Size: from the edge to the chamfer's end on the mill's face, offset off the part along that face's normal.
+        // Angle: at that end, between the face (towards the edge) and the chamfer (towards its other end).
+        static void PlaceDims(IDimension[] dm, EdgeCut g, IMathUtility math)
+        {
+            Func<double[], MathPoint> P = v => (MathPoint)math.CreatePoint(v);
+            Func<double[], MathVector> V = v => (MathVector)math.CreateVector(v);
+            try
+            {
+                dm[0].DimensionLineDirection = V(Norm(Sub(g.A, g.O)));
+                dm[0].ExtensionLineDirection = V(g.NF);
+                dm[0].ReferencePoints = new[] { P(g.O), P(g.A), P(g.A) };
+                dm[1].DimensionLineDirection = V(Norm(Cross(Sub(g.O, g.A), Sub(g.B, g.A))));
+                dm[1].ExtensionLineDirection = V(Norm(Sub(g.B, g.A)));
+                dm[1].ReferencePoints = new[] { P(g.O), P(g.B), P(g.A) };
+                if (dm.Length >= 5)   // features made before the tool dimensions have only Size and Angle
+                {
+                    var w = Norm(Sub(Sub(g.A, g.O), Scale(g.Up, Dot(Sub(g.A, g.O), g.Up))));   // across the mill, square to its axis, towards the part
+                    var cf = Add(g.Apex, Scale(g.Up, g.Depth));                               // mill axis at the mill's face
+                    double r = dm[2].SystemValue / 2, tip = dm[3].SystemValue, clr = dm[4].SystemValue;
+                    dm[2].DimensionLineDirection = V(w);                       // tool diameter across the mill at its face
+                    dm[2].ExtensionLineDirection = V(g.Up);
+                    dm[2].ReferencePoints = new[] { P(Sub(cf, Scale(w, r))), P(Add(cf, Scale(w, r))), P(cf) };
+                    dm[3].DimensionLineDirection = V(g.Up);                    // tip offset: apex up to the chamfer's lower edge level
+                    dm[3].ExtensionLineDirection = V(Scale(w, -1));
+                    dm[3].ReferencePoints = new[] { P(Add(g.Apex, Scale(g.Up, tip))), P(g.Apex), P(g.Apex) };   // 0: coincident points, so SOLIDWORKS does not draw it (a hidden annotation still shows on double-click)
+                    dm[4].DimensionLineDirection = V(g.T);                     // clearance: from the wall along the edge
+                    dm[4].ExtensionLineDirection = V(g.Up);
+                    dm[4].ReferencePoints = new[] { P(g.W), P(g.Wall ? Add(g.W, Scale(g.T, clr)) : g.W), P(g.W) };   // no wall (or 0): coincident points, not drawn
+                }
+            }
+            catch (Exception e) { Log("PlaceDims: " + e); }
         }
 
         // The selected edges plus, with tangent propagation, the edges that continue them tangentially; src[i] = the selected edge each one follows
@@ -102,7 +137,7 @@ namespace MfgChamfer
 
         // Cut one edge's chamfer from body. Refuses if more material is removed than the chamfer and its runout
         // can account for - i.e. the tool would cut into a wall or other neighbouring geometry.
-        public class EdgeCut { public List<IBody2> Tools; public double Expected; public double[] Normal, Dir; }   // Normal/Dir: chamfer plane normal and edge direction (preview hatch)
+        public class EdgeCut { public List<IBody2> Tools; public double Expected; public double[] Normal, Dir, O, A, B, NF, Up, Apex, W, T; public double Depth; public bool Wall; }   // Up: along the mill axis out of the part, Apex: mill tip, Depth: apex below the mill's face, W/T: wall point and the way from it along the edge (clearance)   // O/A/B: chamfer triangle at the edge middle (edge, end on the mill's face, end on the other face), NF: mill's face normal - for the dimensions   // Normal/Dir: chamfer plane normal and edge direction (preview hatch)
 
         public static EdgeCut PlanEdge(IEdge edge, ChamferParams p, bool flip, BlendInfo blend, IModeler modeler, IMathUtility math,
                                        List<double[][]> lines)
@@ -379,7 +414,7 @@ namespace MfgChamfer
         {
             if (blend == null) blend = new BlendInfo();
             var curve = (ICurve)edge.GetCurve();
-            if (curve.IsCircle()) return CircleTools(edge, p, modeler, math, expected, lines, blend, flip);
+            if (curve.IsCircle()) return CircleTools(edge, p, modeler, math, expected, lines, blend, flip, cut);
             if (!curve.IsLine()) throw new Exception("only straight edges and circular arcs are supported");
             var v0 = edge.GetStartVertex() as IVertex;
             var v1 = edge.GetEndVertex() as IVertex;
@@ -518,6 +553,9 @@ namespace MfgChamfer
                 var m = Norm(Cross(t, Sub(Scale(uG, d2), Scale(uF, d1))));
                 cut.Normal = Dot(m, Add(nF, nG)) < 0 ? Scale(m, -1) : m;
                 cut.Dir = t;
+                cut.O = mid; cut.A = Add(mid, Scale(uF, d1)); cut.B = Add(mid, Scale(uG, d2)); cut.NF = nF;
+                cut.Up = nF; cut.Apex = Add(Add(cut.B, latV), dzV); cut.Depth = hB + o;
+                bool w1 = b1 && !b0; cut.W = w1 ? p1 : p0; cut.T = w1 ? Scale(t, -1) : t; cut.Wall = b0 || b1;
             }
             if (lines != null)
             {

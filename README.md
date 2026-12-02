@@ -28,6 +28,7 @@ A chamfer that can actually be machined with a chamfer mill (default 45 deg cham
 - Blend the chamfers around an inside corner (radius = chamfer distance; any chamfer angle, any corner angle).
 - Optional flat corner where three chamfers meet (like the native Chamfer; any chamfer angle and corner angles).
 - Live native-style preview (in a section view only the outline strokes are drawn), edit, Ctrl+C / Ctrl+V of the feature settings.
+- Dimensions like a native feature: double-click the feature to show size, angle, tool diameter, tip offset and clearance to the wall (the last two only when they apply), double-click one to change it. Chamfers made before 2.0.1 have none; re-insert them to get them.
 
 ## DIN 509 Undercut
 
@@ -45,6 +46,7 @@ Relief grooves (undercuts) at a shoulder, per DIN 509:2006-12, for shafts and bo
   ![DIN 509 Undercut Values with custom values ticked](docs/din509-custom-values.png)
 
 - Edit definition keeps the form, size and custom values. Ctrl+C on an undercut (tree item or one of its faces) remembers its form and size; Ctrl+V with one shoulder edge selected adds the same undercut there.
+- Dimensions like a native feature: double-click the undercut to show r, t1, t2 and f on its profile (t2 not for form E, f not for G and H), double-click one to change it (the undercut then uses custom values). Undercuts made before 2.0.1 have none; re-insert them to get them.
 
 ## Install
 **From a release:** download `CustomFeatures-vX.Y.Z.zip` from the GitHub Releases page, extract it to a permanent folder
